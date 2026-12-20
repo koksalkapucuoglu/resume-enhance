@@ -39,20 +39,6 @@ class ErrorPagesTest(TestCase):
         self.assertEqual(response.status_code, 404)
 
 
-class BodyParsingTest(TestCase):
-    """A JSON body that is not an object must be a 400, never a 500."""
-
-    def setUp(self):
-        self.user = User.objects.create_user("ada", password="x")
-        self.client.force_login(self.user)
-
-    def test_list_bodies_are_refused_cleanly(self):
-        for name in ("resume:toggle_agent_mode", "resume:toggle_confirm_destructive",
-                     "resume:submit_feedback", "resume:agent_chat_stream"):
-            response = self.client.post(reverse(name), "[1, 2]", content_type="application/json")
-            self.assertEqual(response.status_code, 400, name)
-
-
 class SentryScrubTest(TestCase):
     def test_request_bodies_cookies_and_locals_are_dropped(self):
         event = {
@@ -103,7 +89,6 @@ class AnalyticsTest(TestCase):
         sent = json.dumps(kwargs["properties"])
         self.assertNotIn("ada@example.com", sent)
         self.assertNotIn("ada", kwargs["distinct_id"])
-        self.assertEqual(kwargs["properties"]["tier"], "free")
 
     @override_settings(POSTHOG_API_KEY="phc_test")
     def test_unknown_events_are_not_sent(self):
@@ -122,8 +107,7 @@ class AnalyticsTest(TestCase):
     @override_settings(POSTHOG_API_KEY="phc_test")
     def test_signup_is_tracked(self):
         fake = MagicMock()
-        with patch("posthog.Posthog", return_value=fake), \
-                patch("core.email_verification.send_verification_email", return_value=True):
+        with patch("posthog.Posthog", return_value=fake):
             self.client.post(reverse("signup"), {
                 "username": "newbie", "email": "n@example.com",
                 "password1": "a-Long-pass-123", "password2": "a-Long-pass-123",
@@ -131,13 +115,6 @@ class AnalyticsTest(TestCase):
             })
         events = [c.args[0] for c in fake.capture.call_args_list]
         self.assertIn("signed_up", events)
-
-    def test_score_band(self):
-        self.assertEqual(analytics.score_band(10), "0-39")
-        self.assertEqual(analytics.score_band(55), "40-69")
-        self.assertEqual(analytics.score_band(90), "70-100")
-        self.assertEqual(analytics.score_band(None), "none")
-
 
 class TelemetrySnippetTest(TestCase):
     @override_settings(POSTHOG_API_KEY="phc_public", SENTRY_BROWSER_DSN="https://k@o1.ingest.sentry.io/1")
@@ -159,17 +136,3 @@ class TelemetrySnippetTest(TestCase):
         self.assertNotIn("posthog.init", landing)
         self.assertNotIn("sentry-cdn", landing)
 
-
-class CheckIntegrationsCommandTest(TestCase):
-    @override_settings(OPENAI_API_KEY="sk-secret-value", POSTHOG_API_KEY="")
-    def test_reports_names_and_never_values(self):
-        from io import StringIO
-
-        from django.core.management import call_command
-
-        out = StringIO()
-        call_command("check_integrations", stdout=out)
-        text = out.getvalue()
-        self.assertIn("OPENAI_API_KEY            set", text)
-        self.assertIn("POSTHOG_API_KEY           MISSING", text)
-        self.assertNotIn("sk-secret-value", text)

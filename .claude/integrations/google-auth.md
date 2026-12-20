@@ -1,6 +1,6 @@
-# Google sign-in (django-allauth) + email verification
+# Google sign-in (django-allauth)
 
-**Status:** live · **Code:** `core/adapters.py`, `core/forms.py`, `core/middleware.py`, `core/email_verification.py`, `templates/socialaccount/`
+**Status:** live · **Code:** `core/adapters.py`, `core/forms.py`, `core/middleware.py`, `templates/socialaccount/`
 **Env:** `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`
 
 ## Setup (Google Cloud console)
@@ -31,20 +31,8 @@
 - Failed/cancelled Google sign-ins redirect to login (or profile) with a
   message — never allauth's error page.
 
-## Email verification (soft)
+## Email verification
 
-Email sign-ups get `UserProfile.email_verification_required = True` and a
-signed, expiring link. While set, AI entry points answer with
-`_ai_locked_message` — except the **first import**, which is allowed so a new
-user sees their own CV in a design before checking their inbox
-(`views._email_unverified(request, allow_first_import=True)`).
-A new AI entry point must call `_email_unverified(request)` first.
-Google and pre-existing accounts are never flagged.
-
-Locally SMTP usually fails; generate a link with:
-
-```bash
-docker compose exec web python manage.py shell -c "from django.contrib.auth.models import User; from core.email_verification import make_token; from django.urls import reverse; print(reverse('verify_email', args=[make_token(User.objects.get(username='USERNAME'))]))"
-```
-
-Email transport itself: see `email.md`.
+Removed in December 2026. It only gated the AI features, which no longer
+exist. Email sign-ups work immediately; Google sign-ups still require a
+Google-verified address.

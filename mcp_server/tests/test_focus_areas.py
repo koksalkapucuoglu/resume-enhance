@@ -6,7 +6,6 @@ prompt that tells the client's model how to draft it.
 from mcp_server import protocol
 from mcp_server.tests.test_endpoint import McpTestCase
 from mcp_server.tests.test_tools import ToolTestCase
-from resume.models import ResumeRevision
 
 
 class SetFocusAreasTests(ToolTestCase):
@@ -31,15 +30,9 @@ class SetFocusAreasTests(ToolTestCase):
         )
         self.assertEqual(data["focus_areas"], {"include": False, "items": ["Django"]})
 
-    def test_a_restore_point_is_taken_first(self):
-        self.data("set_focus_areas", {"resume_id": self.resume.pk, "items": ["Django"]})
-        revision = self.resume.revisions.first()
-        self.assertEqual(revision.source, ResumeRevision.SOURCE_MCP)
-        self.assertNotIn("focus_areas", revision.content)
-
-    def test_it_hands_back_a_preview_url(self):
+    def test_it_hands_back_the_web_url(self):
         data = self.data("set_focus_areas", {"resume_id": self.resume.pk, "items": ["X"]})
-        self.assertIn(f"/resume/{self.resume.pk}/preview/", data["preview_url"])
+        self.assertIn(f"/resume/{self.resume.pk}/", data["web_url"])
 
     def test_another_accounts_resume_is_refused(self):
         foreign = self.resume.__class__.objects.create(

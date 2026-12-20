@@ -21,8 +21,7 @@ DATA_CONTROLLER = "Köksal Kapucuoğlu"
 
 # Everyone who receives user data, in both language versions.
 PROCESSORS = (
-    "OpenAI", "TypeSafe", "Hetzner", "Cloudflare", "Google", "Paddle", "Sentry", "PostHog",
-    "cdn.tailwindcss.com", "unpkg.com",
+    "Hetzner", "Cloudflare", "Google", "Sentry", "PostHog", "cdn.tailwindcss.com",
 )
 
 
@@ -70,16 +69,21 @@ class PrivacyPolicyTests(TestCase):
         for processor in PROCESSORS:
             self.assertIn(processor, body)
 
-    def test_names_the_merchant_of_record(self):
-        """Paddle sells Pro; the policy must say what it collects."""
+    def test_names_no_processor_the_service_no_longer_uses(self):
+        """ResuStack runs no AI and sells nothing any more; the policy must not say otherwise."""
         body = self.body()
-        self.assertIn("merchant of record", body)
-        self.assertNotIn("Lemon Squeezy", body)
+        for gone in ("OpenAI", "TypeSafe", "Paddle", "merchant of record"):
+            self.assertNotIn(gone, body)
+
+    def test_says_the_agent_is_the_users_own(self):
+        body = self.body()
+        self.assertIn("ResuStack runs no AI", body)
+        self.assertIn("public endpoint", body)
 
     def test_analytics_are_described_as_content_free_and_cookieless(self):
         body = self.body()
         self.assertIn("without cookies", body)
-        self.assertIn("Never your name, email address, resume text", body)
+        self.assertIn("never names, email addresses or resume content", body)
 
     def test_states_passwords_are_hashed_not_absent(self):
         body = self.body()
@@ -150,19 +154,19 @@ class ServerJsonTests(TestCase):
     def test_version_matches_what_the_server_reports(self):
         self.assertEqual(self.data["version"], protocol.SERVER_INFO["version"])
 
-    def test_remote_points_at_the_real_endpoint(self):
-        (remote,) = self.data["remotes"]
-        self.assertEqual(remote["type"], "streamable-http")
-        parsed = urlparse(remote["url"])
-        self.assertEqual(parsed.scheme, "https")
-        self.assertEqual(parsed.path, reverse("mcp_server:endpoint"))
+    def test_remotes_point_at_the_real_endpoints(self):
+        paths = []
+        for remote in self.data["remotes"]:
+            self.assertEqual(remote["type"], "streamable-http")
+            parsed = urlparse(remote["url"])
+            self.assertEqual(parsed.scheme, "https")
+            paths.append(parsed.path)
+        self.assertEqual(paths, [reverse("mcp_server:endpoint"), reverse("mcp_public")])
 
-    def test_declares_the_token_as_a_required_secret(self):
-        (remote,) = self.data["remotes"]
-        (header,) = remote["headers"]
-        self.assertEqual(header["name"], "Authorization")
-        self.assertTrue(header["isRequired"])
-        self.assertTrue(header["isSecret"])
+    def test_no_token_header_is_required(self):
+        """Clients sign in with OAuth now; a required header would make them ask for a token."""
+        for remote in self.data["remotes"]:
+            self.assertNotIn("headers", remote)
 
 
 class PolicyMatchesTheCodeTests(TestCase):
@@ -179,7 +183,7 @@ class PolicyMatchesTheCodeTests(TestCase):
         en = self.client.get(reverse("resume:privacy")).content.decode()
         tr = self.client.get(reverse("resume:privacy_tr")).content.decode()
         self.assertIn("IP address", en)
-        self.assertIn("IP adresinizi de içerebilen", tr)
+        self.assertIn("IP adresinizi içerebilir", tr)
 
 
 class SignupPrivacyNoticeTests(TestCase):

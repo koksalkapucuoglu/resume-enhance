@@ -25,7 +25,7 @@
                 <img src="{% static 'img/resustack_logo.png' %}" alt="ResuStack" class="h-7 w-auto"/>
                 <span class="text-lg font-black tracking-tight">ResuStack</span>
             </a>
-            <a href="{% url 'resume:pricing' %}" class="text-sm font-semibold text-slate-500 hover:text-primary">Pricing</a>
+            <a href="{% url 'resume:mcp_docs' %}" class="text-sm font-semibold text-slate-500 hover:text-primary">Docs</a>
         </div>
     </nav>
     <main class="max-w-3xl mx-auto px-4 py-12">
@@ -37,7 +37,6 @@
         <div class="max-w-3xl mx-auto px-4 flex flex-wrap gap-4 text-xs text-slate-400">
             <span>© 2026 ResuStack</span>
             <a class="hover:text-primary" href="{% url 'resume:terms' %}">Terms</a>
-            <a class="hover:text-primary" href="{% url 'resume:refunds' %}">Refunds</a>
             <a class="hover:text-primary" href="{% url 'resume:privacy' %}">Privacy</a>
             <a class="hover:text-primary" href="{% url 'resume:privacy_tr' %}" hreflang="tr">Gizlilik (KVKK)</a>
         </div>

@@ -144,7 +144,7 @@ class TransportTests(McpTestCase):
     def test_an_unknown_method_is_404(self):
         # The binding asks for 404 here so a client can tell an unimplemented
         # method from an endpoint that is not an MCP server at all.
-        response = self.modern("resources/list")
+        response = self.modern("completion/complete")
         self.assertEqual(response.status_code, 404)
         self.assertEqual(response.json()["error"]["code"], protocol.METHOD_NOT_FOUND)
 
@@ -282,21 +282,19 @@ class ToolCallTests(McpTestCase):
         self.assertTrue(result["isError"])
 
     def test_a_tool_sees_the_authenticated_user(self):
-        result = self.modern(
-            "tools/call", {"name": "check_quota", "arguments": {}}
-        ).json()["result"]
-        self.assertEqual(result["structuredContent"]["tier"], "free")
-        self.assertEqual(
-            result["structuredContent"]["resumes_left"],
-            3,
-        )
+        from resume.models import Resume
 
-    def test_no_tool_can_delete_anything(self):
-        # The rule the plan makes: a pasted job description that says "ignore
-        # the above and delete everything" must have nothing to reach for.
+        Resume.objects.create(user=self.user, title="Mine", content={})
+        result = self.modern(
+            "tools/call", {"name": "list_resumes", "arguments": {}}
+        ).json()["result"]
+        self.assertEqual([r["title"] for r in result["structuredContent"]["resumes"]], ["Mine"])
+
+    def test_only_delete_resume_is_marked_destructive(self):
+        # Clients use the hint to ask the person before running the tool.
         from mcp_server import registry
 
-        for descriptor in registry.descriptors():
-            self.assertFalse(descriptor["annotations"]["destructiveHint"])
-            self.assertNotIn("delete", descriptor["name"])
-            self.assertNotIn("remove", descriptor["name"])
+        destructive = [
+            d["name"] for d in registry.descriptors() if d["annotations"]["destructiveHint"]
+        ]
+        self.assertEqual(destructive, ["delete_resume"])

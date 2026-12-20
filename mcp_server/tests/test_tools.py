@@ -6,32 +6,36 @@ client takes is the path under test.
 import json
 from unittest.mock import patch
 
-from django.conf import settings
 from django.contrib.auth.models import User
+from django.core.cache import cache
 from django.test import TestCase
 from django.urls import reverse
 from rest_framework.authtoken.models import Token
 
-from mcp_server import protocol, registry
-from resume.models import Resume, ResumeRevision
+from mcp_server import registry, ui_resources
+from resume.models import PreviewLink, Resume
+
+CONTENT = {
+    "user_info": {"full_name": "Ada Lovelace", "email": "ada@example.com", "skills": ["Python"]},
+    "experience": [
+        {"title": "Analyst", "company": "Engine Co", "start_date": "2020-01",
+         "end_date": None, "current_role": True, "description": ["Wrote the first program"]}
+    ],
+}
 
 
 class ToolTestCase(TestCase):
+    url_name = "mcp_server:endpoint"
+
     def setUp(self):
+        cache.clear()
         self.user = User.objects.create_user("owner", password="x")
         self.other = User.objects.create_user("stranger", password="x")
         self.token = Token.objects.create(user=self.user)
-        self.url = reverse("mcp_server:endpoint")
-        self.resume = Resume.objects.create(
-            user=self.user,
-            title="Ada Lovelace",
-            content={
-                "user_info": {"full_name": "Ada Lovelace", "skills": ["Python"]},
-                "experience": [],
-            },
-        )
+        self.url = reverse(self.url_name)
+        self.resume = Resume.objects.create(user=self.user, title="Ada Lovelace", content=dict(CONTENT))
 
-    def call(self, name, arguments=None, user_token=None):
+    def call(self, name, arguments=None, user_token=None, anonymous=False):
         """Call a tool the way a legacy client would — the shorter envelope."""
         body = {
             "jsonrpc": "2.0",
@@ -39,13 +43,10 @@ class ToolTestCase(TestCase):
             "method": "tools/call",
             "params": {"name": name, "arguments": arguments or {}},
         }
-        response = self.client.post(
-            self.url,
-            data=json.dumps(body),
-            content_type="application/json",
-            headers={"Authorization": f"Bearer {user_token or self.token.key}"},
+        headers = {} if anonymous else {"Authorization": f"Bearer {user_token or self.token.key}"}
+        return self.client.post(
+            self.url, data=json.dumps(body), content_type="application/json", headers=headers
         )
-        return response
 
     def result(self, name, arguments=None, **kwargs):
         payload = self.call(name, arguments, **kwargs).json()
@@ -57,246 +58,179 @@ class ToolTestCase(TestCase):
         self.assertFalse(result["isError"], result["content"][0]["text"])
         return result["structuredContent"]
 
+    def rpc(self, method, params=None, anonymous=False):
+        headers = {} if anonymous else {"Authorization": f"Bearer {self.token.key}"}
+        body = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}}
+        return self.client.post(
+            self.url, data=json.dumps(body), content_type="application/json", headers=headers
+        ).json()
+
 
 class ReadingTests(ToolTestCase):
-    def test_list_resumes_returns_the_users_own(self):
-        Resume.objects.create(user=self.other, title="Someone Else")
+    def test_list_shows_only_my_resumes(self):
+        Resume.objects.create(user=self.other, title="Not mine", content={})
         data = self.data("list_resumes")
         self.assertEqual([r["id"] for r in data["resumes"]], [self.resume.pk])
 
-    def test_list_resumes_on_an_empty_account_says_so(self):
-        token = Token.objects.create(user=self.other)
-        result = self.result("list_resumes", user_token=token.key)
-        self.assertIn("no resumes yet", result["content"][0]["text"])
-
-    def test_get_resume_returns_content_and_a_preview_url(self):
+    def test_get_returns_the_content(self):
         data = self.data("get_resume", {"resume_id": self.resume.pk})
         self.assertEqual(data["content"]["user_info"]["full_name"], "Ada Lovelace")
-        self.assertTrue(data["preview_url"].startswith("http"))
-        self.assertIn(f"/resume/{self.resume.pk}/preview/", data["preview_url"])
 
-    def test_another_users_resume_is_not_readable(self):
-        theirs = Resume.objects.create(user=self.other, title="Private")
-        result = self.result("get_resume", {"resume_id": theirs.pk})
-        self.assertTrue(result["isError"])
-        # The message must not confirm the id exists somewhere else.
-        self.assertIn("No resume", result["content"][0]["text"])
-
-    def test_a_non_numeric_id_is_a_tool_error_not_a_crash(self):
-        result = self.result("get_resume", {"resume_id": "banana"})
+    def test_another_accounts_resume_is_not_found(self):
+        foreign = Resume.objects.create(user=self.other, title="X", content={})
+        result = self.result("get_resume", {"resume_id": foreign.pk})
         self.assertTrue(result["isError"])
 
-    def test_list_templates_matches_the_configured_map(self):
-        data = self.data("list_templates")
-        self.assertEqual(
-            sorted(t["key"] for t in data["templates"]),
-            sorted(settings.TEMPLATE_SELECTOR_HTML_MAP),
-        )
 
+class WritingTests(ToolTestCase):
+    def test_create_normalises_and_saves(self):
+        data = self.data("create_resume", {"title": "New", "content": CONTENT, "language": "tr"})
+        created = Resume.objects.get(pk=data["id"])
+        self.assertEqual(created.language, "tr")
+        self.assertEqual(created.user, self.user)
+        self.assertIn("/resume/", data["web_url"])
 
-class CreateTests(ToolTestCase):
-    def test_create_stores_normalized_content(self):
-        data = self.data(
-            "create_resume",
-            {
-                "title": "Grace Hopper",
-                # Skills as a string is the classic mistake; normalize() is what
-                # keeps it from reaching a template that iterates characters.
-                "content": {"user_info": {"full_name": "Grace Hopper", "skills": "COBOL"}},
-            },
-        )
-        resume = Resume.objects.get(pk=data["id"])
-        self.assertEqual(resume.content["user_info"]["skills"], ["COBOL"])
-        self.assertIn("preview_url", data)
-
-    def test_create_respects_the_resume_limit(self):
-        limit = settings.FREE_TIER_LIMITS["resume_count"]
-        for i in range(limit):
-            Resume.objects.create(user=self.user, title=f"R{i}")
-        result = self.result(
-            "create_resume", {"title": "One more", "content": {"user_info": {}}}
-        )
+    def test_create_refuses_an_unknown_template(self):
+        result = self.result("create_resume", {"title": "N", "content": CONTENT, "template": "nope"})
         self.assertTrue(result["isError"])
-        self.assertIn("already holds", result["content"][0]["text"])
 
-    def test_create_rejects_an_unknown_template(self):
-        result = self.result(
-            "create_resume",
-            {"title": "X", "content": {"user_info": {}}, "template": "not-a-template"},
-        )
-        self.assertTrue(result["isError"])
-        self.assertIn("Unknown template", result["content"][0]["text"])
-
-    def test_create_normalizes_a_spelled_out_language(self):
-        data = self.data(
-            "create_resume",
-            {"title": "TR", "content": {"user_info": {}}, "language": "Turkish"},
-        )
-        self.assertEqual(Resume.objects.get(pk=data["id"]).language, "tr")
-
-
-class UpdateTests(ToolTestCase):
-    def test_update_records_a_restore_point_of_the_previous_state(self):
-        self.data(
-            "update_resume",
-            {
-                "resume_id": self.resume.pk,
-                "content": {"user_info": {"full_name": "Ada King"}},
-                "summary": "Married name",
-            },
-        )
+    def test_update_replaces_content(self):
+        self.data("update_resume", {"resume_id": self.resume.pk, "content": {"user_info": {"full_name": "Ada"}}})
         self.resume.refresh_from_db()
-        self.assertEqual(self.resume.content["user_info"]["full_name"], "Ada King")
+        self.assertEqual(self.resume.content["experience"], [])
 
-        revision = self.resume.revisions.first()
-        # The revision holds what it looked like BEFORE, which is the whole
-        # point of taking it before the write.
-        self.assertEqual(revision.content["user_info"]["full_name"], "Ada Lovelace")
-        self.assertEqual(revision.source, ResumeRevision.SOURCE_MCP)
-        self.assertEqual(revision.summary, "Married name")
-
-    def test_update_cannot_reach_another_users_resume(self):
-        theirs = Resume.objects.create(
-            user=self.other, title="Theirs", content={"user_info": {"full_name": "X"}}
-        )
-        result = self.result(
-            "update_resume", {"resume_id": theirs.pk, "content": {"user_info": {}}}
-        )
-        self.assertTrue(result["isError"])
-        theirs.refresh_from_db()
-        self.assertEqual(theirs.content["user_info"]["full_name"], "X")
-
-    def test_update_can_rename(self):
-        self.data(
-            "update_resume",
-            {
-                "resume_id": self.resume.pk,
-                "content": {"user_info": {}},
-                "title": "Renamed",
-            },
-        )
+    def test_rename_alone_keeps_the_content(self):
+        self.data("update_resume", {"resume_id": self.resume.pk, "title": "Backend 2027"})
         self.resume.refresh_from_db()
-        self.assertEqual(self.resume.title, "Renamed")
+        self.assertEqual(self.resume.title, "Backend 2027")
+        self.assertEqual(self.resume.content["experience"][0]["company"], "Engine Co")
 
-    def test_content_of_the_wrong_type_is_a_tool_error(self):
-        result = self.result(
-            "update_resume", {"resume_id": self.resume.pk, "content": "a resume"}
+    def test_update_with_nothing_is_an_error(self):
+        self.assertTrue(self.result("update_resume", {"resume_id": self.resume.pk})["isError"])
+
+    def test_delete_removes_the_resume_and_its_links(self):
+        PreviewLink.objects.create(
+            token_hash="x", kind="share", user=self.user, resume=self.resume,
+            expires_at=self.resume.updated_at.replace(year=2100),
         )
-        self.assertTrue(result["isError"])
+        data = self.data("delete_resume", {"resume_id": self.resume.pk})
+        self.assertTrue(data["deleted"])
+        self.assertFalse(Resume.objects.filter(pk=self.resume.pk).exists())
+        self.assertFalse(PreviewLink.objects.exists())
 
+    def test_delete_cannot_reach_another_account(self):
+        foreign = Resume.objects.create(user=self.other, title="X", content={})
+        self.assertTrue(self.result("delete_resume", {"resume_id": foreign.pk})["isError"])
+        self.assertTrue(Resume.objects.filter(pk=foreign.pk).exists())
 
-class TemplateTests(ToolTestCase):
-    def test_set_template_changes_it_and_keeps_a_restore_point(self):
-        self.data(
-            "set_template",
-            {"resume_id": self.resume.pk, "template": "modern-sidebar"},
-        )
+    def test_set_template(self):
+        self.data("set_template", {"resume_id": self.resume.pk, "template": "ivy-serif"})
         self.resume.refresh_from_db()
-        self.assertEqual(self.resume.template_selector, "modern-sidebar")
-        self.assertEqual(self.resume.revisions.count(), 1)
-
-    def test_setting_the_template_it_already_has_writes_nothing(self):
-        result = self.result(
-            "set_template",
-            {"resume_id": self.resume.pk, "template": self.resume.template_selector},
-        )
-        self.assertIn("already uses", result["content"][0]["text"])
-        self.assertEqual(self.resume.revisions.count(), 0)
+        self.assertEqual(self.resume.template_selector, "ivy-serif")
 
 
-class RenderTests(ToolTestCase):
-    def test_render_pdf_returns_a_single_use_link(self):
-        data = self.data("render_pdf", {"resume_id": self.resume.pk})
-        self.assertTrue(data["single_use"])
-        self.assertGreater(data["expires_in_seconds"], 0)
-        self.assertIn("/d/", data["download_url"])
+class LinkTests(ToolTestCase):
+    def test_preview_of_a_saved_resume_is_a_public_snapshot(self):
+        data = self.data("preview_resume", {"resume_id": self.resume.pk})
+        link = PreviewLink.objects.get()
+        self.assertEqual(link.kind, PreviewLink.KIND_PREVIEW)
+        self.assertEqual(link.resume, self.resume)
+        self.assertIn("/p/", data["preview_url"])
+        self.client.logout()
+        page = self.client.get(data["preview_url"])
+        self.assertEqual(page.status_code, 200)
+        self.assertEqual(page["X-Robots-Tag"], "noindex, nofollow")
 
-    def test_the_link_actually_renders_a_pdf_and_then_is_spent(self):
+    def test_share_lasts_the_hours_asked_and_can_be_revoked(self):
+        data = self.data("share_resume", {"resume_id": self.resume.pk, "hours": 72})
+        link = PreviewLink.objects.get()
+        hours = (link.expires_at - link.created_at).total_seconds() / 3600
+        self.assertAlmostEqual(hours, 72, delta=0.1)
+        self.assertEqual(self.data("unshare_resume", {"resume_id": self.resume.pk})["revoked"], 1)
+        self.assertEqual(self.client.get(data["preview_url"]).status_code, 404)
+
+    def test_share_is_capped_at_a_week(self):
+        self.data("share_resume", {"resume_id": self.resume.pk, "hours": 10_000})
+        link = PreviewLink.objects.get()
+        self.assertLessEqual((link.expires_at - link.created_at).days, 7)
+
+    def test_only_a_hash_of_the_token_is_stored(self):
+        data = self.data("preview_resume", {"resume_id": self.resume.pk})
+        token = data["preview_url"].rstrip("/").split("/")[-1]
+        self.assertFalse(PreviewLink.objects.filter(token_hash=token).exists())
+
+    @patch("resume.services.pdf_service.ResumePdfService.generate_resume_pdf", return_value=b"%PDF-1.4")
+    def test_render_pdf_link_downloads_once(self, _render):
         url = self.data("render_pdf", {"resume_id": self.resume.pk})["download_url"]
-        path = url.split("testserver", 1)[1]
+        self.client.logout()
+        self.assertEqual(self.client.get(url).status_code, 200)
+        self.assertEqual(self.client.get(url).status_code, 410)
 
-        with patch("resume.views.resume_pdf_service.generate_resume_pdf") as render:
-            render.return_value = b"%PDF-1.7 fake"
-            first = self.client.get(path)
-        self.assertEqual(first.status_code, 200)
-        self.assertEqual(first["Content-Type"], "application/pdf")
 
-        second = self.client.get(path)
-        self.assertEqual(second.status_code, 410)
+class PublicEndpointTests(ToolTestCase):
+    url_name = "mcp_public"
 
-    def test_render_refuses_when_the_download_quota_is_gone(self):
-        profile = self.user.profile
-        profile.download_count = settings.FREE_TIER_LIMITS["download_count"]
-        profile.save()
-        result = self.result("render_pdf", {"resume_id": self.resume.pk})
+    def test_lists_only_public_tools(self):
+        names = [t["name"] for t in self.rpc("tools/list", anonymous=True)["result"]["tools"]]
+        self.assertEqual(names, ["list_templates", "preview_resume"])
+
+    def test_account_tools_are_not_reachable(self):
+        payload = self.call("list_resumes", anonymous=True).json()
+        self.assertIn("error", payload)
+
+    def test_anonymous_preview_stores_a_snapshot_only(self):
+        data = self.data("preview_resume", {"content": CONTENT, "template": "ivy-serif"}, anonymous=True)
+        link = PreviewLink.objects.get()
+        self.assertEqual(link.kind, PreviewLink.KIND_ANONYMOUS)
+        self.assertIsNone(link.user)
+        self.assertTrue(link.ip_hash)
+        self.assertEqual(Resume.objects.count(), 1)  # only the one from setUp
+        self.assertEqual(self.client.get(data["preview_url"]).status_code, 200)
+
+    def test_anonymous_preview_may_switch_designs_in_the_browser(self):
+        data = self.data("preview_resume", {"content": CONTENT}, anonymous=True)
+        page = self.client.get(data["preview_url"] + "?template=ivy-serif").content.decode()
+        self.assertIn("?template=ivy-serif", page)
+
+    def test_a_saved_resume_needs_an_account(self):
+        result = self.result("preview_resume", {"resume_id": self.resume.pk}, anonymous=True)
         self.assertTrue(result["isError"])
-        self.assertIn("downloads this month", result["content"][0]["text"])
+        self.assertIn("account", result["content"][0]["text"])
 
-    def test_minting_a_link_does_not_itself_cost_a_download(self):
-        # The charge lands when the link is followed, so an unclicked link is
-        # free and a failed render costs nothing.
-        before = self.user.profile.download_count
-        self.data("render_pdf", {"resume_id": self.resume.pk})
-        self.user.profile.refresh_from_db()
-        self.assertEqual(self.user.profile.download_count, before)
+    def test_oversized_content_is_refused(self):
+        big = {"user_info": {"full_name": "x"}, "experience": [
+            {"title": "t", "description": ["y" * 1000] * 120}
+        ]}
+        self.assertTrue(self.result("preview_resume", {"content": big}, anonymous=True)["isError"])
+
+    def test_previews_are_rate_limited_per_address(self):
+        with patch("resume.services.preview_links.ANONYMOUS_PER_IP_PER_HOUR", 2):
+            for _ in range(2):
+                self.data("preview_resume", {"content": CONTENT}, anonymous=True)
+            self.assertTrue(self.result("preview_resume", {"content": CONTENT}, anonymous=True)["isError"])
+
+    def test_an_expired_link_is_gone(self):
+        data = self.data("preview_resume", {"content": CONTENT}, anonymous=True)
+        PreviewLink.objects.update(expires_at=self.resume.updated_at.replace(year=2000))
+        self.assertEqual(self.client.get(data["preview_url"]).status_code, 404)
+        self.assertFalse(PreviewLink.objects.exists())
 
 
-class SurfaceTests(ToolTestCase):
-    def test_the_advertised_surface_is_the_planned_tools(self):
-        names = {d["name"] for d in registry.descriptors()}
-        self.assertEqual(
-            names,
-            {
-                "list_resumes",
-                "get_resume",
-                "create_resume",
-                "update_resume",
-                "set_focus_areas",
-                "list_templates",
-                "set_template",
-                "render_pdf",
-                "check_quota",
-                "evaluate_posting",
-                "list_evaluations",
-            },
-        )
+class AppsViewTests(ToolTestCase):
+    def test_preview_tools_point_at_the_ui_resource(self):
+        tools = {t["name"]: t for t in registry.descriptors()}
+        for name in ("preview_resume", "share_resume"):
+            self.assertEqual(tools[name]["_meta"]["ui"]["resourceUri"], ui_resources.URI)
 
-    def test_every_tool_declares_a_usable_schema(self):
-        for descriptor in registry.descriptors():
-            schema = descriptor["inputSchema"]
-            self.assertEqual(schema["type"], "object", descriptor["name"])
-            self.assertTrue(descriptor["description"], descriptor["name"])
-            self.assertTrue(descriptor["title"], descriptor["name"])
+    def test_the_resource_is_listed_and_readable(self):
+        listed = self.rpc("resources/list")["result"]["resources"]
+        self.assertEqual(listed[0]["uri"], ui_resources.URI)
+        content = self.rpc("resources/read", {"uri": ui_resources.URI})["result"]["contents"][0]
+        self.assertEqual(content["mimeType"], "text/html;profile=mcp-app")
+        self.assertIn("ui/initialize", content["text"])
+        self.assertEqual(content["_meta"]["ui"]["csp"]["connectDomains"], ["http://testserver"])
 
-    def test_nothing_on_the_surface_can_delete(self):
-        for descriptor in registry.descriptors():
-            self.assertFalse(descriptor["annotations"]["destructiveHint"])
-
-    def test_every_writing_tool_hands_back_a_preview_url(self):
-        # The handoff into the app is what makes "edit in Claude, look in
-        # ResuStack" work, so it is not optional on any write.
-        created = self.data(
-            "create_resume", {"title": "New", "content": {"user_info": {}}}
-        )
-        updated = self.data(
-            "update_resume", {"resume_id": self.resume.pk, "content": {"user_info": {}}}
-        )
-        templated = self.data(
-            "set_template", {"resume_id": self.resume.pk, "template": "modern-sidebar"}
-        )
-        focused = self.data(
-            "set_focus_areas", {"resume_id": self.resume.pk, "items": ["Django"]}
-        )
-        for data in (created, updated, templated, focused):
-            self.assertIn("preview_url", data)
-
-    def test_tools_list_advertises_all_of_them(self):
-        response = self.client.post(
-            self.url,
-            data=json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}),
-            content_type="application/json",
-            headers={"Authorization": f"Bearer {self.token.key}"},
-        )
-        tools = response.json()["result"]["tools"]
-        self.assertEqual(len(tools), len(registry.descriptors()))
-        self.assertEqual([t["name"] for t in tools], sorted(t["name"] for t in tools))
+    def test_the_embed_view_can_be_fetched_cross_origin(self):
+        data = self.data("preview_resume", {"resume_id": self.resume.pk})
+        response = self.client.get(data["embed_url"])
+        self.assertEqual(response["Access-Control-Allow-Origin"], "*")

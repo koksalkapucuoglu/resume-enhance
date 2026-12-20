@@ -2,8 +2,8 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "com.resustackapp/resustack",
   "title": "ResuStack",
-  "description": "Build, version and render resumes as PDFs, and measure them against job postings.",
-  "version": "2.0.0",
+  "description": "Your agent writes the resume; ResuStack renders it: 14 designs, PDF, temporary share links.",
+  "version": "3.0.0",
   "websiteUrl": "https://resustackapp.com",
   "repository": {
     "url": "https://github.com/koksalkapucuoglu/resume-enhance",
@@ -18,16 +18,11 @@
   "remotes": [
     {
       "type": "streamable-http",
-      "url": "https://resustackapp.com/mcp",
-      "headers": [
-        {
-          "name": "Authorization",
-          "description": "Bearer token from your ResuStack Profile page (Profile > API token).",
-          "isRequired": true,
-          "isSecret": true,
-          "placeholder": "Bearer YOUR_TOKEN"
-        }
-      ]
+      "url": "https://resustackapp.com/mcp"
+    },
+    {
+      "type": "streamable-http",
+      "url": "https://resustackapp.com/mcp/public"
     }
   ]
 }

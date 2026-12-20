@@ -6,19 +6,31 @@ tests hold the code to that list.
 """
 
 from django.contrib.auth.models import User
+from datetime import timedelta
+
 from django.test import TestCase
+from django.utils import timezone
 from django.urls import reverse
 from rest_framework.authtoken.models import Token
 
-from resume.models import Feedback, Resume, ResumeRevision
+from oauth.models import OAuthClient, OAuthToken
+from resume.models import Feedback, PreviewLink, Resume
 
 
 class AccountDeletionTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user("leaving", email="l@example.com", password="correct-horse")
         self.resume = Resume.objects.create(user=self.user, title="CV", content={"user_info": {}})
-        ResumeRevision.objects.create(resume=self.resume, content={})
-        Resume.objects.create(user=self.user, title="CV (TR)", content={}, derived_from=self.resume)
+        Resume.objects.create(user=self.user, title="CV (TR)", content={}, language="tr")
+        PreviewLink.objects.create(
+            token_hash="h", kind="share", user=self.user, resume=self.resume,
+            expires_at=timezone.now() + timedelta(hours=1),
+        )
+        client = OAuthClient.objects.create(client_id="c", redirect_uris=["https://x.test/cb"])
+        OAuthToken.objects.create(
+            access_hash="a", refresh_hash="r", client=client, user=self.user,
+            access_expires_at=timezone.now(), refresh_expires_at=timezone.now(),
+        )
         Token.objects.create(user=self.user)
         self.feedback = Feedback.objects.create(user=self.user, message="Nice tool")
         self.url = reverse("delete_account")
@@ -40,7 +52,8 @@ class AccountDeletionTests(TestCase):
 
         self.assertFalse(User.objects.filter(pk=user_id).exists())
         self.assertFalse(Resume.objects.filter(user_id=user_id).exists())
-        self.assertFalse(ResumeRevision.objects.exists())
+        self.assertFalse(PreviewLink.objects.exists())
+        self.assertFalse(OAuthToken.objects.exists())
         self.assertFalse(Token.objects.filter(user_id=user_id).exists())
 
     def test_feedback_is_kept_without_the_name(self):
@@ -69,18 +82,3 @@ class AccountDeletionTests(TestCase):
         body = self.client.get(reverse("profile")).content.decode()
         self.assertIn(self.url, body)
 
-
-class JobDataDeletionTests(TestCase):
-    def test_postings_evaluations_and_branches_go_with_the_account(self):
-        from resume.models import Evaluation, JobPosting
-
-        user = User.objects.create_user("leaver", password="pw-12345")
-        base = Resume.objects.create(user=user, title="Main", content={"user_info": {"full_name": "A"}})
-        posting = JobPosting.objects.create(user=user, text="x" * 50, fingerprint="f")
-        branch = Resume.objects.create(user=user, title="B", content=base.content, derived_from=base,
-                                       derived_kind=Resume.DERIVED_JOB, job_posting=posting)
-        Evaluation.objects.create(resume=branch, posting=posting, content_hash="h", scorer="s", score=1)
-        user.delete()
-        self.assertFalse(JobPosting.objects.exists())
-        self.assertFalse(Evaluation.objects.exists())
-        self.assertFalse(Resume.objects.filter(pk=branch.pk).exists())

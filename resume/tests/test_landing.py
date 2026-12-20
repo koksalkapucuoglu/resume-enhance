@@ -43,8 +43,14 @@ class LandingPageTests(TestCase):
         ):
             self.assertNotIn(phrase, body)
 
-    def test_pricing_links_go_to_the_pricing_page(self):
-        self.assertIn(reverse("resume:pricing"), self.get())
+    def test_points_to_the_docs_and_both_endpoints(self):
+        body = self.get()
+        self.assertIn(reverse("resume:mcp_docs"), body)
+        self.assertIn("/mcp/public", body)
+        self.assertNotIn("/pricing/", body)
+
+    def test_says_resustack_runs_no_ai(self):
+        self.assertIn("runs no AI", self.get())
 
     def test_no_dead_links(self):
         self.assertNotIn('href="#"', self.get())

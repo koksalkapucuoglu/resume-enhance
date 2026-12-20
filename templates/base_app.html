@@ -1,0 +1,55 @@
+{% load static %}<!DOCTYPE html>
+<html lang="{{ ui_lang|default:'en' }}">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>{% block title %}ResuStack{% endblock %}</title>
+{% block meta %}{% endblock %}
+<script src="https://cdn.tailwindcss.com?plugins=forms"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+<script>
+  tailwind.config = {
+    theme: { extend: {
+      colors: { primary: "#2563eb", "primary-hover": "#1d4ed8", "background-light": "#f1f5f9" },
+      fontFamily: { sans: ["Inter", "sans-serif"], mono: ["JetBrains Mono", "monospace"] },
+    } },
+  };
+</script>
+<style>[hidden] { display: none !important; } body { font-family: Inter, sans-serif; }</style>
+{% block head %}{% endblock %}
+{% block analytics %}{% include "partials/analytics.html" %}{% endblock %}
+</head>
+<body class="min-h-screen bg-background-light text-slate-900 flex flex-col">
+{% block header %}
+<header class="border-b border-slate-200 bg-white">
+  <div class="max-w-[1080px] mx-auto flex items-center justify-between px-4 py-3">
+    <a href="{% if user.is_authenticated %}{% url 'resume:dashboard' %}{% else %}{% url 'resume:index' %}{% endif %}" class="flex items-center gap-2">
+      <img src="{% static 'img/resustack_logo.png' %}" alt="" class="h-7 w-auto"/>
+      <span class="text-lg font-bold tracking-tight">ResuStack</span>
+    </a>
+    <nav class="flex items-center gap-4 text-sm">
+      <a class="text-slate-600 hover:text-primary" href="{% url 'resume:mcp_docs' %}">Docs</a>
+      {% if user.is_authenticated %}
+        <a class="text-slate-600 hover:text-primary" href="{% url 'resume:dashboard' %}">{{ UI.dashboard|default:"Resumes" }}</a>
+        <a class="text-slate-600 hover:text-primary" href="{% url 'profile' %}">{{ UI.profile|default:"Profile" }}</a>
+        <form method="post" action="{% url 'logout' %}" class="inline">{% csrf_token %}<button class="text-slate-500 hover:text-red-600">Sign out</button></form>
+      {% else %}
+        <a class="text-slate-600 hover:text-primary" href="{% url 'login' %}">Sign in</a>
+        <a class="rounded-lg bg-primary px-3 py-1.5 font-semibold text-white hover:bg-primary-hover" href="{% url 'signup' %}">Create account</a>
+      {% endif %}
+    </nav>
+  </div>
+</header>
+{% endblock %}
+{% if messages %}
+<div class="max-w-[1080px] mx-auto w-full px-4 mt-4 space-y-2">
+  {% for message in messages %}
+  <div class="rounded-lg border px-4 py-3 text-sm {% if message.tags == 'error' %}border-red-200 bg-red-50 text-red-800{% elif message.tags == 'success' %}border-emerald-200 bg-emerald-50 text-emerald-800{% else %}border-slate-200 bg-white text-slate-700{% endif %}">{{ message }}</div>
+  {% endfor %}
+</div>
+{% endif %}
+<main class="flex-1 w-full">{% block content %}{% endblock %}</main>
+{% block footer %}{% include "partials/legal_footer.html" %}{% endblock %}
+{% block scripts %}{% endblock %}
+</body>
+</html>

@@ -28,17 +28,11 @@ logger = logging.getLogger(__name__)
 # .claude/integrations/posthog.md, keep its properties content-free.
 EVENTS = {
     "signed_up",            # method: email | google
-    "email_verified",
-    "resume_imported",      # linkedin: bool, flagged: int
-    "resume_created",       # via: editor | chat | mcp
-    "pdf_downloaded",       # via: editor | dashboard | chat | link
-    "posting_evaluated",    # target: branch | base, score_band: 0-39 | 40-69 | 70-100
-    "improvement_applied",  # lines: int
-    "chat_message_sent",    # has_active_resume: bool
-    "quota_reached",        # allowance: ai_credits | downloads | resumes | job_copies
-    "pricing_viewed",       # is_pro: bool
-    "purchase_completed",   # plan, amount_cents, currency
-    "ui_mode_changed",      # mode: standard | agentic
+    "resume_created",       # via: mcp
+    "resume_deleted",       # via: web | mcp
+    "pdf_downloaded",       # via: dashboard | link
+    "preview_created",      # kind: share | preview | anonymous
+    "mcp_connected",        # method: oauth
 }
 
 _client = None
@@ -75,21 +69,6 @@ def track(user, event, **properties):
         return
     try:
         props = dict(properties)
-        try:
-            props["tier"] = "pro" if user.profile.is_pro() else "free"
-        except Exception:  # noqa: BLE001 — a profile lookup must not cost the event
-            pass
         client.capture(event, distinct_id=str(user_id), properties=props)
     except Exception as exc:  # noqa: BLE001
         logger.warning("Analytics capture failed: %s", type(exc).__name__)
-
-
-def score_band(score):
-    """A coarse band: the exact score is not needed to see where people stop."""
-    if score is None:
-        return "none"
-    if score < 40:
-        return "0-39"
-    if score < 70:
-        return "40-69"
-    return "70-100"

@@ -1,16 +1,16 @@
-# PostHog — product analytics (pre-sales funnel)
+# PostHog — product analytics
 
 **Status (2026-10-04):** code live, **key not set yet** — next step: create
 the EU Cloud project, set `POSTHOG_API_KEY`, enable cookieless server hash
-mode, then `check_integrations --send` and build the funnels below.
-**Code:** `core/analytics.py` (`track`, `EVENTS`), `templates/partials/analytics.html` (cookieless web snippet), call sites in `resume/views.py`, `core/views.py`, `core/forms.py`, `resume/services/agent_tools.py`, `resume/services/evaluation_service.py`, `mcp_server/tools.py`
+mode, then build the funnels below.
+**Code:** `core/analytics.py` (`track`, `EVENTS`), `templates/partials/analytics.html` (cookieless web snippet), call sites in `resume/views.py`, `core/views.py`, `core/forms.py`, `mcp_server/tools.py`
 **Env:** `POSTHOG_API_KEY` (project key, public), `POSTHOG_HOST` (default `https://eu.i.posthog.com`)
 
 ## Design
 
 | Half | Who | Identity | Storage on device |
 |---|---|---|---|
-| Web analytics | public pages: landing, pricing, sign-up, login, legal | none (cookieless daily hash) | **none** — no consent banner needed |
+| Web analytics | public pages: landing, docs, sign-up, login, legal | none (cookieless daily hash) | **none** — no consent banner needed |
 | Product events | signed-in accounts | `distinct_id = str(user.pk)` | none (server-side) |
 
 The two halves are **not joined**: anonymous visitors cannot be followed into
@@ -19,43 +19,29 @@ cookies, no personal data". App pages load only Sentry, never the PostHog
 snippet.
 
 Event properties are enums, counts and flags. Never: username, email, names,
-resume text, chat messages, postings, file names. Every event gets
-`tier: free|pro`.
+resume text, postings, file names.
 
 ## Events (the contract — dashboards depend on these names)
 
 | Event | Properties | Fired in |
 |---|---|---|
 | `signed_up` | `method: email|google` | `SignupView.post`, `GoogleSignupForm.save` |
-| `email_verified` | — | `core.views.verify_email` |
-| `resume_imported` | `linkedin: bool`, `flagged: int` | `views._save_import` |
-| `resume_created` | `via: editor|chat|mcp` | `ResumeFormView.post`, `create_blank_resume` tool, MCP `create_resume` |
-| `pdf_downloaded` | `via: editor|dashboard|link` | three download paths |
-| `posting_evaluated` | `target: branch|base`, `score_band` | `views.evaluate_job_posting` |
-| `improvement_applied` | `lines: int` | `views.improve_apply` |
-| `chat_message_sent` | `has_active_resume: bool` | `agent_chat_stream` (charged turns) |
-| `quota_reached` | `allowance: ai_credits|downloads|resumes|job_copies` | every quota refusal |
-| `pricing_viewed` | `is_pro`, `live` | `pricing_page` (signed in) |
-| `purchase_completed` | `plan`, `amount_cents`, `currency` | `payment_webhook` (first delivery only) |
-| `ui_mode_changed` | `mode` | `toggle_agent_mode` |
+| `resume_created` | `via: mcp` | `mcp_server.tools.create_resume` |
+| `resume_deleted` | `via: mcp` | `mcp_server.tools.delete_resume` |
+| `pdf_downloaded` | `via: dashboard|link` | `views.download_resume_pdf`, `views.signed_download` |
+| `preview_created` | `kind: share|preview` | `preview_resume`, `share_resume` (signed-in only; anonymous previews send nothing) |
+| `mcp_connected` | `method: oauth` | reserved |
 
-Browser: `$pageview`/`$pageleave` on public pages; `checkout_opened {plan}` via
-`window.resustackTrack` when the Paddle overlay opens.
+Browser: `$pageview`/`$pageleave` on public pages.
 
 Adding an event: add it to `core.analytics.EVENTS` (unknown names are dropped),
 document it here, keep properties content-free.
 
 ## Funnels to build in PostHog
 
-1. **Activation** (product events): `signed_up` → `resume_imported` OR
-   `resume_created` → `pdf_downloaded`. Breakdown by `method`.
-2. **Value** : `pdf_downloaded` → `posting_evaluated` → `improvement_applied`.
-3. **Monetisation**: `quota_reached` → `pricing_viewed` → `purchase_completed`.
-   Breakdown by `allowance` — tells which limit sells Pro.
-4. **Top of funnel** (web analytics): pageviews `/` → `/pricing/` →
-   `/accounts/signup/`; compare the `/accounts/signup/` pageviews with the
-   `signed_up` count to see form abandonment.
-5. **Email gate**: `signed_up{method=email}` → `email_verified` time-to-convert.
+1. **Activation**: `signed_up` → `resume_created` → `preview_created` or `pdf_downloaded`.
+2. **Sharing**: `resume_created` → `preview_created{kind=share}`.
+3. **Top of funnel** (web analytics): pageviews `/` → `/docs/mcp/` → `/accounts/signup/`.
 
 ## Setup — owner's steps
 

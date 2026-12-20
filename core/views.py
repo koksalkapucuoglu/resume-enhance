@@ -16,7 +16,6 @@ from django.utils.decorators import method_decorator
 from django.views import View
 from django.views.decorators.http import require_http_methods
 
-from core import email_verification
 from core.analytics import track
 from core.consent import CONSENT_ERROR, record_privacy_consent
 
@@ -38,8 +37,8 @@ class SignupForm(UserCreationForm):
         ),
     )
 
-    # Explicit consent to the transfers abroad the service depends on (OpenAI,
-    # Hetzner, Cloudflare, Google). Separate from being told about the policy:
+    # Explicit consent to the transfers abroad the service depends on (Hetzner,
+    # Cloudflare, Sentry, PostHog, Google). Separate from being told about the policy:
     # KVKK treats information and consent as two different things.
     privacy_consent = forms.BooleanField(
         required=True, error_messages={"required": CONSENT_ERROR}
@@ -88,11 +87,6 @@ class SignupView(View):
         form = SignupForm(request.POST)
         if form.is_valid():
             user = form.save()
-            # The account works now; AI features wait for the address.
-            if email_verification.require_verification(request, user):
-                messages.info(request, _ui(user)["verify_sent"])
-            else:
-                messages.warning(request, _ui(user)["verify_send_failed"])
             # Two authentication backends are configured (allauth for Google),
             # so Django needs to be told which one vouched for this user.
             login(request, user, backend="django.contrib.auth.backends.ModelBackend")
@@ -137,63 +131,18 @@ def revoke_api_token(request):
     return redirect("profile")
 
 
-@require_http_methods(["GET"])
-def verify_email(request, token):
-    """
-    Follow the link from the verification email.
-
-    Works signed in or out: people often open the email on another device.
-    """
-    from django.core import signing
-
-    destination = "resume:dashboard" if request.user.is_authenticated else "login"
-    try:
-        payload = email_verification.read_token(token)
-    except signing.SignatureExpired:
-        messages.error(request, _ui_for(request)["verify_expired"])
-        return redirect(destination)
-    except signing.BadSignature:
-        messages.error(request, _ui_for(request)["verify_invalid"])
-        return redirect(destination)
-
-    user = User.objects.filter(pk=payload.get("u")).first()
-    # A link sent to an address the account no longer has is not proof of the
-    # current one.
-    if user is None or user.email != payload.get("e"):
-        messages.error(request, _ui_for(request)["verify_invalid"])
-        return redirect(destination)
-
-    profile = user.profile
-    if profile.email_verification_required:
-        profile.email_verification_required = False
-        profile.save(update_fields=["email_verification_required"])
-        track(user, "email_verified")
-    messages.success(request, _ui(user)["verify_done"])
-    return redirect(destination)
-
-
 @login_required
 @require_http_methods(["POST"])
-def resend_verification_email(request):
-    """Send the verification link again, at most once a minute."""
-    from django.core.cache import cache
-    from django.utils.http import url_has_allowed_host_and_scheme
+def disconnect_oauth_client(request, client_pk):
+    """Revoke every token one MCP client holds for this account."""
+    from oauth.models import OAuthToken
 
-    user = request.user
-    ui = _ui(user)
-    back = request.META.get("HTTP_REFERER", "")
-    if not url_has_allowed_host_and_scheme(back, allowed_hosts={request.get_host()}):
-        back = reverse("resume:dashboard")
-
-    if not user.profile.email_verification_required:
-        messages.info(request, ui["verify_already"])
-    elif not cache.add(f"verify_resend_{user.pk}", 1, 60):
-        messages.warning(request, ui["verify_wait"])
-    elif email_verification.send_verification_email(request, user):
-        messages.success(request, ui["verify_sent"])
-    else:
-        messages.error(request, ui["verify_send_failed"])
-    return redirect(back)
+    count = OAuthToken.objects.filter(
+        user=request.user, client_id=client_pk, revoked=False
+    ).update(revoked=True)
+    if count:
+        messages.success(request, "Disconnected. That app can no longer reach your resumes.")
+    return redirect(f"{reverse('profile')}#connected-apps")
 
 
 def _ui_for(request):
@@ -213,8 +162,8 @@ def delete_account(request):
 
     The password is asked for again because this is irreversible and a stolen
     session should not be enough. What disappears follows from the models'
-    on_delete rules — resumes, restore points, language versions, applications,
-    profile and API tokens cascade; feedback is kept with the user cleared —
+    on_delete rules — resumes, their temporary links, OAuth tokens, profile and
+    API tokens cascade; feedback is kept with the user cleared —
     and the privacy policy promises exactly that list.
     """
     user = request.user
@@ -250,22 +199,30 @@ class ProfileView(View):
 
         return TRANSLATIONS.get(request.user.profile.ui_language or "en", TRANSLATIONS["en"])
 
-    def _quota_rows(self, request, ui):
-        """The free plan's four allowances, as progress rows."""
-        allowances = request.user.profile.usage()["allowances"]
-        rows = []
-        for key in ("ai_credits", "downloads", "resumes", "job_copies"):
-            a = allowances[key]
-            if a["limit"] is None:
-                continue
-            rows.append({
-                "label": ui[f"usage_{key}"],
-                "hint": ui[f"usage_{key}_hint"],
-                "used": a["used"],
-                "limit": a["limit"],
-                "percent": min(100, int(a["used"] * 100 / a["limit"])) if a["limit"] else 0,
-            })
-        return rows
+    def _connected_apps(self, request):
+        """MCP clients signed in with OAuth, one row per app."""
+        from django.db.models import Max
+        from django.utils import timezone
+
+        from oauth.models import OAuthToken
+
+        rows = (
+            OAuthToken.objects.filter(
+                user=request.user, revoked=False, refresh_expires_at__gt=timezone.now()
+            )
+            .values("client_id", "client__client_name")
+            .annotate(last_used=Max("last_used_at"), connected=Max("created_at"))
+            .order_by("-connected")
+        )
+        return [
+            {
+                "pk": r["client_id"],
+                "name": r["client__client_name"] or "MCP client",
+                "last_used": r["last_used"],
+                "connected": r["connected"],
+            }
+            for r in rows
+        ]
 
     def _token_context(self, request):
         """
@@ -294,7 +251,7 @@ class ProfileView(View):
             {
                 "password_form": password_form,
                 "settings": settings,
-                "quota_rows": self._quota_rows(request, self._ui(request)),
+                "connected_apps": self._connected_apps(request),
                 **self._token_context(request),
             },
         )
@@ -316,7 +273,7 @@ class ProfileView(View):
             {
                 "password_form": password_form,
                 "settings": settings,
-                "quota_rows": self._quota_rows(request, self._ui(request)),
+                "connected_apps": self._connected_apps(request),
                 **self._token_context(request),
             },
         )

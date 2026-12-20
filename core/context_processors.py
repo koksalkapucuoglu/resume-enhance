@@ -4,15 +4,10 @@ from django.conf import settings
 
 
 def account_status(request):
-    user = getattr(request, "user", None)
-    pending = bool(
-        user
-        and user.is_authenticated
-        and getattr(getattr(user, "profile", None), "email_verification_required", False)
-    )
     return {
-        "email_verification_pending": pending,
         "google_login_enabled": settings.GOOGLE_LOGIN_ENABLED,
+        "repo_url": settings.REPOSITORY_URL,
+        "sponsor_url": settings.SPONSOR_URL,
         # Browser telemetry (templates/partials/analytics.html). Public keys only.
         "telemetry": {
             "posthog_key": settings.POSTHOG_API_KEY,

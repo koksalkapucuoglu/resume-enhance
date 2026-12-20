@@ -126,35 +126,6 @@ class RenderTests(TestCase):
                 self.assertIn("data-item", html)
 
 
-class PickerTests(TestCase):
-    def setUp(self):
-        self.user = User.objects.create_user("picker", password="pw")
-        self.client = Client()
-        self.client.force_login(self.user)
-
-    def test_editor_offers_every_design(self):
-        response = self.client.get(reverse("resume:resume_form"))
-        self.assertEqual(response.status_code, 200)
-        body = response.content.decode()
-        for design in resume_templates.catalog():
-            self.assertIn(f'value="{design.key}"', body)
-            self.assertIn(design.name, body)
-
-    def test_saved_template_is_preselected(self):
-        resume = Resume.objects.create(
-            user=self.user,
-            title="CV",
-            content={},
-            template_selector="dev-mono",
-        )
-        body = self.client.get(
-            reverse("resume:resume_form_edit", args=[resume.pk])
-        ).content.decode()
-        self.assertIn('id="tpl-editor-dev-mono"', body)
-        # The hidden field is what posts; it must agree with the checked radio.
-        self.assertIn('id="selected-template" value="dev-mono"', body)
-
-
 class FocusAreasTests(TestCase):
     """The optional "what I'm working on" section."""
 
@@ -248,79 +219,6 @@ class AppearanceEndpointTests(TestCase):
     def test_another_users_resume_is_not_found(self):
         self.client.force_login(self.other)
         self.assertEqual(self.client.post(self.url, {"template": "dev-mono"}).status_code, 404)
-
-
-class EditorFocusAreasTests(TestCase):
-    """The editor's textarea and checkbox reach the saved resume."""
-
-    def setUp(self):
-        self.user = User.objects.create_user("editor", password="pw")
-        self.user.profile.tier = "pro"
-        self.user.profile.save()
-        self.resume = Resume.objects.create(
-            user=self.user, title="CV", content={}, template_selector="faangpath-simple"
-        )
-        self.client = Client()
-        self.client.force_login(self.user)
-        self.url = reverse("resume:resume_form_edit", args=[self.resume.pk])
-
-    def _payload(self, **overrides):
-        data = {
-            "form_action": "save_only",
-            "export_format": "pdf",
-            "template": "faangpath-simple",
-            "resume_title": "CV",
-            "full_name": "Ada",
-            "email": "a@b.com",
-            "phone": "",
-            "github": "",
-            "linkedin": "",
-            "skills": "Python",
-        }
-        for prefix in ("education", "experience", "project"):
-            data[f"{prefix}-TOTAL_FORMS"] = "0"
-            data[f"{prefix}-INITIAL_FORMS"] = "0"
-            data[f"{prefix}-MIN_NUM_FORMS"] = "0"
-            data[f"{prefix}-MAX_NUM_FORMS"] = "1000"
-        data.update(overrides)
-        return data
-
-    def test_saving_stores_lines_and_the_include_flag(self):
-        self.client.post(
-            self.url,
-            self._payload(focus_areas="Django\nAWS", focus_areas_include="on"),
-        )
-        self.resume.refresh_from_db()
-        self.assertEqual(
-            self.resume.content["focus_areas"],
-            {"include": True, "items": ["Django", "AWS"]},
-        )
-
-    def test_unticking_keeps_the_lines(self):
-        self.client.post(
-            self.url, self._payload(focus_areas="Django\nAWS", focus_areas_include="on")
-        )
-        self.client.post(self.url, self._payload(focus_areas="Django\nAWS"))
-        self.resume.refresh_from_db()
-        self.assertEqual(self.resume.content["focus_areas"]["items"], ["Django", "AWS"])
-        self.assertFalse(self.resume.content["focus_areas"]["include"])
-
-    def test_the_editor_reloads_what_was_saved(self):
-        self.resume.content = {"focus_areas": {"include": True, "items": ["Django"]}}
-        self.resume.save(update_fields=["content"])
-        body = self.client.get(self.url).content.decode()
-        self.assertIn("Django</textarea>", body)
-        self.assertIn('id="focus-areas-include"', body)
-
-    def test_the_preview_endpoint_honours_the_checkbox(self):
-        url = reverse("resume:preview_resume_form")
-        off = self.client.post(url, self._payload(focus_areas="Django")).content.decode()
-        self.assertNotIn(escape("WHAT I'M WORKING ON"), off)
-
-        on = self.client.post(
-            url, self._payload(focus_areas="Django", focus_areas_include="on")
-        ).content.decode()
-        self.assertIn(escape("WHAT I'M WORKING ON"), on)
 
 
 class TwoColumnPrintTests(TestCase):

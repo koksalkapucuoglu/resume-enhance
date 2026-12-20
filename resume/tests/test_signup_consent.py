@@ -51,7 +51,7 @@ class SignupConsentTests(TestCase):
         tr = self.client.get(reverse("resume:privacy_tr")).content.decode()
         self.assertIn("explicit consent you give", en)
         self.assertIn("açık rızaya dayanarak", tr)
-        self.assertIn("tamamı yurt dışındadır", tr)
+        self.assertIn("bir kısmı yurt dışındadır", tr)
 
     def test_the_policy_version_matches_the_date_on_the_policy(self):
         """A consent must point at the words it agreed to."""

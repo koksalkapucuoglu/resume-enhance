@@ -112,48 +112,6 @@ class DownloadLinkEndpointTest(TestCase):
         self.assertEqual(second.status_code, 410)
         self.assertIn("already been used", second.content.decode())
 
-    @patch("resume.views.resume_pdf_service.generate_resume_pdf", return_value=PDF)
-    def test_the_quota_is_charged_on_delivery(self, _render):
-        before = self.user.profile.download_count
-        self._mint()
-        self.user.profile.refresh_from_db()
-        self.assertEqual(self.user.profile.download_count, before)
-
-        self.client.get(self._mint())
-        self.user.profile.refresh_from_db()
-        self.assertEqual(self.user.profile.download_count, before + 1)
-
-    @patch("resume.views.resume_pdf_service.generate_resume_pdf", return_value=PDF)
-    def test_a_link_that_is_never_followed_costs_nothing(self, _render):
-        before = self.user.profile.download_count
-        for _ in range(3):
-            self._mint()
-        self.user.profile.refresh_from_db()
-        self.assertEqual(self.user.profile.download_count, before)
-
-    def test_a_failed_render_does_not_charge_the_quota(self):
-        from resume.services.pdf_service import PdfGenerationError
-
-        url = self._mint()
-        before = self.user.profile.download_count
-        with patch(
-            "resume.views.resume_pdf_service.generate_resume_pdf",
-            side_effect=PdfGenerationError("boom"),
-        ):
-            response = self.client.get(url)
-        # Our renderer failing is a temporary outage, not a crash page.
-        self.assertEqual(response.status_code, 503)
-        self.user.profile.refresh_from_db()
-        self.assertEqual(self.user.profile.download_count, before)
-
-    @patch("resume.views.resume_pdf_service.generate_resume_pdf", return_value=PDF)
-    def test_the_quota_is_rechecked_at_delivery(self, _render):
-        """Minting under quota then going over must not still deliver."""
-        url = self._mint()
-        self.user.profile.download_count = 99
-        self.user.profile.save()
-        self.assertEqual(self.client.get(url).status_code, 403)
-
     def test_an_expired_link_says_so(self):
         url = self._mint()
         with override_settings(DOWNLOAD_LINK_MAX_AGE=-1):

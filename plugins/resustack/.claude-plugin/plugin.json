@@ -1,0 +1,12 @@
+{
+  "name": "resustack",
+  "version": "3.0.0",
+  "description": "Write, import, tailor and translate resumes with your own agent; ResuStack stores them and renders them in 14 designs, as PDFs and temporary share links.",
+  "author": {
+    "name": "Köksal Kapucuoğlu",
+    "url": "https://github.com/koksalkapucuoglu"
+  },
+  "homepage": "https://resustackapp.com/docs/mcp/",
+  "repository": "https://github.com/koksalkapucuoglu/resume-enhance",
+  "keywords": ["resume", "cv", "pdf", "mcp", "job-search"]
+}

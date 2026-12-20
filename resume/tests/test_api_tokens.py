@@ -57,8 +57,8 @@ class TokenIssueTest(TestCase):
     def test_the_rules_are_stated_on_the_page(self):
         """Someone connecting a client should know what it can and cannot do."""
         html = self.client.get(reverse("profile")).content.decode()
-        self.assertIn("cannot delete anything", html)
-        self.assertIn("can be undone", html)
+        self.assertIn("Delete resumes", html)
+        self.assertIn("local copy", html)
         self.assertIn("like a password", html)
 
     def test_issuing_requires_post_and_login(self):

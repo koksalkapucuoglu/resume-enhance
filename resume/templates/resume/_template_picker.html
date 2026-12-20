@@ -1,13 +1,11 @@
 {% comment %}
-The template picker. Rendered more than once per page (sidebar on desktop, the
-preview modal on mobile), so every id is prefixed with `group` and the radios
-are grouped per instance; `initTemplatePicker()` keeps the instances and the
-form's hidden `template` field in step.
+The template picker, drawn from the catalogue. Every id is prefixed with
+`group` so it can appear more than once on a page. The page's own script
+listens for `change` on the radios (see resume/detail.html).
 
 Native radios do the work: arrow keys move between cards, Space selects, and
 the selected state is a CSS sibling rule (.template-option input:checked) rather
-than classes pushed around by JS. The radios deliberately sit outside <form> and are not submitted — the
-hidden input is what posts.
+than classes pushed around by JS.
 {% endcomment %}
 <style>
     /* The radio is visually hidden but still the source of truth: selection and
@@ -57,7 +55,7 @@ hidden input is what posts.
                 <div class="aspect-[3/4] bg-slate-50 relative overflow-hidden">
                     {% include "resume/_template_thumb.html" %}
                     <span class="template-check absolute top-1 right-1 w-4 h-4 bg-primary rounded-full items-center justify-center">
-                        <span class="material-symbols-outlined text-white" style="font-size:12px;">check</span>
+                        <span class="text-white text-[10px] leading-none">✓</span>
                     </span>
                 </div>
                 <div class="p-2">

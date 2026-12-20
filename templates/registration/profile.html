@@ -88,7 +88,6 @@
             {% endfor %}
             {% endif %}
 
-{% include "partials/verify_email_banner.html" %}
 
             <!-- Profile Info Card -->
             <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden mb-6">
@@ -141,81 +140,33 @@
                 </div>
             </div>
 
-            <!-- Subscription Tier Card -->
-            <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden mb-6">
+            <!-- Connected apps (OAuth) -->
+            <div id="connected-apps" class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden mb-6">
                 <div class="px-6 py-4 border-b border-slate-100 bg-slate-50">
-                    <h2 class="font-semibold text-slate-900 flex items-center gap-2">
-                        <span class="material-symbols-outlined text-primary">card_membership</span>
-                        {{ UI.subscription_plan }}
-                    </h2>
+                    <h2 class="font-semibold text-slate-900">Connected apps</h2>
                 </div>
                 <div class="p-6">
-                    <div class="flex items-center justify-between">
-                        <div>
-                            <p class="text-2xl font-bold text-slate-900">
-                                {% if request.user.profile.is_pro %}
-                                    <span class="text-green-600">Pro</span>
-                                {% else %}
-                                    <span class="text-slate-600">Free</span>
-                                {% endif %}
-                            </p>
-                            <p class="text-sm text-slate-500 mt-1">
-                                {% if request.user.profile.is_pro %}
-                                    {{ UI.plan_pro_hint }}
-                                    {% if request.user.profile.premium_until %}
-                                        · {{ UI.pricing_until|lower }} {{ request.user.profile.premium_until|date:"d M Y" }}
-                                    {% endif %}
-                                {% else %}
-                                    {{ UI.plan_free_hint }}
-                                {% endif %}
-                            </p>
-                        </div>
-                        {% if request.user.profile.is_pro %}
-                            <a href="{% url 'resume:pricing' %}" class="px-5 py-2.5 bg-slate-100 text-slate-600 text-sm font-bold rounded-lg hover:bg-slate-200 transition-colors">
-                                {{ UI.pricing_extend }}
-                            </a>
-                        {% else %}
-                            <a href="{% url 'resume:pricing' %}" class="px-5 py-2.5 bg-primary text-white text-sm font-bold rounded-lg hover:bg-primary-hover transition-colors">
-                                {{ UI.jobs_pro_cta }}
-                            </a>
-                        {% endif %}
-                    </div>
+                    <p class="text-sm text-slate-600">MCP clients you signed in with OAuth (Claude, Claude Code, opencode…). Disconnecting cuts them off immediately.</p>
+                    {% if connected_apps %}
+                    <ul class="mt-4 divide-y divide-slate-100">
+                        {% for app in connected_apps %}
+                        <li class="flex items-center justify-between py-3">
+                            <div>
+                                <p class="text-sm font-semibold text-slate-900">{{ app.name }}</p>
+                                <p class="text-xs text-slate-500">Connected {{ app.connected|date:"d M Y" }}{% if app.last_used %} · last used {{ app.last_used|timesince }} ago{% endif %}</p>
+                            </div>
+                            <form method="post" action="{% url 'disconnect_oauth_client' app.pk %}">
+                                {% csrf_token %}
+                                <button class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-600 text-xs font-semibold hover:bg-red-50 hover:text-red-600">Disconnect</button>
+                            </form>
+                        </li>
+                        {% endfor %}
+                    </ul>
+                    {% else %}
+                    <p class="mt-4 text-sm text-slate-500">None yet. See <a class="text-primary font-semibold" href="{% url 'resume:mcp_docs' %}">how to connect an agent</a>.</p>
+                    {% endif %}
                 </div>
             </div>
-
-            <!-- Usage & Quotas Card (Free Users Only) -->
-            {% if not request.user.profile.is_pro %}
-            <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden mb-6">
-                <div class="px-6 py-4 border-b border-slate-100 bg-slate-50">
-                    <h2 class="font-semibold text-slate-900 flex items-center gap-2">
-                        <span class="material-symbols-outlined text-primary">insights</span>
-                        {{ UI.usage_title }}
-                    </h2>
-                </div>
-                <div class="p-6 space-y-6">
-                    {% for row in quota_rows %}
-                    <div>
-                        <div class="flex items-center justify-between mb-2">
-                            <label class="text-sm font-medium text-slate-700">{{ row.label }}</label>
-                            <span class="text-sm font-semibold text-slate-900">{{ row.used }}/{{ row.limit }}</span>
-                        </div>
-                        <div class="w-full bg-slate-200 rounded-full h-2">
-                            <div class="{% if row.percent >= 100 %}bg-red-400{% else %}bg-primary{% endif %} rounded-full h-2 transition-all" style="width: {{ row.percent }}%"></div>
-                        </div>
-                        <p class="text-xs text-slate-500 mt-1">{{ row.hint }}</p>
-                    </div>
-                    {% endfor %}
-
-                    <!-- Reset Info -->
-                    <div class="pt-4 border-t border-slate-100">
-                        <p class="text-xs text-slate-500">
-                            <span class="material-symbols-outlined text-sm align-middle">info</span>
-                            {{ UI.usage_reset }}
-                        </p>
-                    </div>
-                </div>
-            </div>
-            {% endif %}
 
             <!-- Interface Language Card -->
             <div class="bg-white rounded-2xl border border-slate-200 p-6 md:p-8 shadow-sm mb-6">
@@ -316,57 +267,6 @@
                             <li class="flex gap-2"><span class="material-symbols-outlined !text-[18px] text-amber-500 flex-shrink-0">warning</span>{{ UI.token_rule_secret }}</li>
                         </ul>
                     </div>
-                </div>
-            </div>
-
-            <!-- Dashboard Mode Card -->
-            <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden mb-6">
-                <div class="px-6 py-4 border-b border-slate-100 bg-slate-50">
-                    <h2 class="font-semibold text-slate-900 flex items-center gap-2">
-                        <span class="material-symbols-outlined text-primary">auto_awesome</span>
-                        Dashboard Mode
-                    </h2>
-                </div>
-                <div class="p-6">
-                    <p class="text-sm text-slate-600 mb-4">Choose how you want to interact with your resumes. <strong>Agentic mode</strong> gives you a conversational AI assistant to manage everything via natural language.</p>
-                    <div class="flex items-center gap-3 bg-slate-100 rounded-xl p-1.5 w-fit">
-                        <button id="profile-btn-standard"
-                                onclick="setUiMode('standard')"
-                                class="px-5 py-2 rounded-lg text-sm font-semibold transition-all {% if request.user.profile.ui_mode == 'standard' %}bg-white text-slate-800 shadow-sm{% else %}text-slate-500 hover:text-slate-700{% endif %}">
-                            Standard
-                        </button>
-                        <button id="profile-btn-agentic"
-                                onclick="setUiMode('agentic')"
-                                class="px-5 py-2 rounded-lg text-sm font-semibold transition-all flex items-center gap-1.5 {% if request.user.profile.ui_mode == 'agentic' %}bg-primary text-white shadow-sm{% else %}text-slate-500 hover:text-slate-700{% endif %}">
-                            <span class="material-symbols-outlined !text-[16px]">auto_awesome</span>
-                            Agentic
-                        </button>
-                    </div>
-                    <p id="mode-saved-msg" class="hidden text-xs text-green-600 mt-3 flex items-center gap-1">
-                        <span class="material-symbols-outlined !text-[14px]">check_circle</span>
-                        Mode saved. Changes apply on next dashboard visit.
-                    </p>
-
-                    <hr class="my-6 border-slate-100">
-
-                    <div class="flex items-start justify-between gap-4">
-                        <div>
-                            <p class="text-sm font-semibold text-slate-800">{{ UI.confirm_setting_title }}</p>
-                            <p class="text-sm text-slate-500 mt-1">{{ UI.confirm_setting_body }}</p>
-                        </div>
-                        <button type="button" id="confirm-toggle"
-                                onclick="toggleConfirmDestructive()"
-                                role="switch"
-                                aria-checked="{% if request.user.profile.confirm_destructive %}true{% else %}false{% endif %}"
-                                class="relative inline-flex h-6 w-11 flex-shrink-0 rounded-full transition-colors mt-0.5 {% if request.user.profile.confirm_destructive %}bg-primary{% else %}bg-slate-300{% endif %}">
-                            <span id="confirm-knob"
-                                  class="inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform mt-0.5 {% if request.user.profile.confirm_destructive %}translate-x-[22px]{% else %}translate-x-0.5{% endif %}"></span>
-                        </button>
-                    </div>
-                    <p id="confirm-saved-msg" class="hidden text-xs text-green-600 mt-3 flex items-center gap-1">
-                        <span class="material-symbols-outlined !text-[14px]">check_circle</span>
-                        {{ UI.confirm_setting_saved }}
-                    </p>
                 </div>
             </div>
 
@@ -538,16 +438,7 @@
         </div>
     </main>
 
-    <!-- Footer -->
-    <footer class="mt-auto border-t border-slate-200 bg-white py-8 px-4 md:px-10 lg:px-20">
-        <div class="flex flex-col md:flex-row items-center justify-between gap-4 max-w-[1200px] mx-auto w-full">
-            <div class="flex items-center gap-2">
-                <img src="{% static 'img/resustack_logo.png' %}" alt="Logo" class="w-4 h-4 object-contain grayscale opacity-50"/>
-                <span class="text-sm font-bold tracking-tight text-slate-400">ResuStack</span>
-            </div>
-            <p class="text-slate-400 text-xs font-medium">© 2026 ResuStack. All rights reserved.</p>
-        </div>
-    </footer>
+{% include "partials/legal_footer.html" %}
 
 <script>
 function getCsrfToken() {
@@ -555,39 +446,16 @@ function getCsrfToken() {
 }
 
 async function setLanguage(lang) {
-    const res = await fetch("{% url 'resume:toggle_ui_language' %}", {
+    const body = new FormData();
+    body.append('language', lang);
+    body.append('next', window.location.pathname);
+    await fetch("{% url 'resume:toggle_ui_language' %}", {
         method: 'POST',
-        headers: {'X-CSRFToken': getCsrfToken(), 'Content-Type': 'application/json'},
-        body: JSON.stringify({language: lang}),
+        headers: {'X-CSRFToken': getCsrfToken()},
+        body,
     });
-    if (res.ok) {
-        // Reload to apply new translations
-        window.location.reload();
-    }
-}
-
-async function toggleConfirmDestructive() {
-    const button = document.getElementById('confirm-toggle');
-    const knob = document.getElementById('confirm-knob');
-    const enabled = button.getAttribute('aria-checked') !== 'true';
-    button.disabled = true;
-    try {
-        const res = await fetch('{% url "resume:toggle_confirm_destructive" %}', {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken')},
-            body: JSON.stringify({enabled}),
-        });
-        if (!res.ok) throw new Error('failed');
-        button.setAttribute('aria-checked', String(enabled));
-        button.classList.toggle('bg-primary', enabled);
-        button.classList.toggle('bg-slate-300', !enabled);
-        knob.classList.toggle('translate-x-[22px]', enabled);
-        knob.classList.toggle('translate-x-0.5', !enabled);
-        document.getElementById('confirm-saved-msg').classList.remove('hidden');
-    } catch (e) {
-        alert('Could not save. Please try again.');
-    }
-    button.disabled = false;
+    // Reload to apply new translations
+    window.location.reload();
 }
 
 async function copyField(valueId, buttonId) {
@@ -611,26 +479,6 @@ async function copyField(valueId, buttonId) {
 function copyToken() { copyField('token-value', 'token-copy-btn'); }
 function copyEndpoint() { copyField('mcp-endpoint-value', 'mcp-endpoint-copy-btn'); }
 
-async function setUiMode(mode) {
-    await fetch('{% url "resume:toggle_agent_mode" %}', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCsrfToken()},
-        body: JSON.stringify({mode}),
-    });
-
-    const stdBtn = document.getElementById('profile-btn-standard');
-    const agBtn  = document.getElementById('profile-btn-agentic');
-    if (mode === 'standard') {
-        stdBtn.className = stdBtn.className.replace('text-slate-500 hover:text-slate-700', 'bg-white text-slate-800 shadow-sm');
-        agBtn.className  = agBtn.className.replace('bg-primary text-white shadow-sm', 'text-slate-500 hover:text-slate-700');
-    } else {
-        agBtn.className  = agBtn.className.replace('text-slate-500 hover:text-slate-700', 'bg-primary text-white shadow-sm');
-        stdBtn.className = stdBtn.className.replace('bg-white text-slate-800 shadow-sm', 'text-slate-500 hover:text-slate-700');
-    }
-    const msg = document.getElementById('mode-saved-msg');
-    msg.classList.remove('hidden');
-    setTimeout(() => msg.classList.add('hidden'), 4000);
-}
 </script>
 </body>
 </html>

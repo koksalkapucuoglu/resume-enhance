@@ -1,0 +1,36 @@
+{% autoescape off %}# ResuStack
+
+> An MCP server and Agent Skills for resumes. Your agent writes the content; ResuStack stores it, renders it in {{ catalog_count }} designs and returns preview, share and PDF links. ResuStack runs no AI of its own. Open source: {{ repo_url }}
+
+## Endpoints
+
+- {{ mcp_endpoint }} : all tools on the user's account. OAuth 2.1 (discovery from the 401 response; dynamic client registration; PKCE S256) or `Authorization: Bearer <API token from the profile page>`.
+- {{ mcp_public_endpoint }} : no account. Tools: {% for t in mcp_public_tools %}{{ t.name }}{% if not forloop.last %}, {% endif %}{% endfor %}. Nothing saved; preview links expire in 60 minutes.
+- Transport: Streamable HTTP, POST, JSON responses, stateless.
+
+## Install
+
+- Claude Code plugin: `/plugin marketplace add koksalkapucuoglu/resume-enhance` then `/plugin install resustack@resustack`, then `/mcp` to sign in.
+- Skills for other agents: `npx skills add koksalkapucuoglu/resume-enhance`
+- MCP only: `claude mcp add --transport http resustack {{ mcp_endpoint }}`
+
+## Rules for agents
+
+- Never invent facts, numbers, employers, dates or skills the user did not give you.
+- update_resume replaces content: get_resume first and send the whole document.
+- The server keeps no history. Before update_resume or delete_resume, save get_resume's output to .resustack/history/<resume_id>/<UTC timestamp>.json.
+- delete_resume is permanent: confirm with the user first.
+- Give the user preview_url after changes. share_resume links are public to whoever has them.
+
+## Docs
+
+- [Human-readable docs]({{ site }}/docs/mcp/)
+- [Skills]({{ repo_url }}/tree/main/plugins/resustack/skills)
+- [Privacy]({{ site }}/privacy/)
+
+## Tools
+{% for t in mcp_tools %}
+### {{ t.name }}{% for p in mcp_public_tools %}{% if p.name == t.name %} (public){% endif %}{% endfor %}{% if t.annotations.destructiveHint %} (destructive){% endif %}
+
+{{ t.description }}
+{% endfor %}{% endautoescape %}

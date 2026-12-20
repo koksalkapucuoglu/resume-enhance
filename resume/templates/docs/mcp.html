@@ -1,0 +1,130 @@
+{% extends "base_app.html" %}
+{% load docs_extras %}
+{% block title %}MCP server & skills · ResuStack docs{% endblock %}
+{% block meta %}<meta name="description" content="How to connect ResuStack to Claude Code, opencode, Cursor, Codex or Claude: MCP endpoints, OAuth, skills and the full tool reference."/>{% endblock %}
+{% block head %}
+<style>
+  .doc h2 { font-size: 1.35rem; font-weight: 700; margin-top: 2.5rem; scroll-margin-top: 1rem; }
+  .doc h3 { font-size: 1rem; font-weight: 700; margin-top: 1.5rem; }
+  .doc p, .doc li { font-size: .9rem; color: #334155; line-height: 1.6; }
+  .doc p { margin-top: .6rem; }
+  .doc ul { margin-top: .5rem; list-style: disc; padding-left: 1.25rem; }
+  .doc code { font-family: "JetBrains Mono", monospace; font-size: .8rem; background: #f1f5f9; padding: .1rem .3rem; border-radius: .25rem; }
+  .doc pre { margin-top: .75rem; background: #0f172a; color: #e2e8f0; padding: 1rem; border-radius: .6rem; overflow-x: auto; font-family: "JetBrains Mono", monospace; font-size: .78rem; line-height: 1.55; }
+  .doc pre code { background: none; padding: 0; color: inherit; }
+  .doc table { width: 100%; margin-top: .75rem; font-size: .85rem; border-collapse: collapse; }
+  .doc th, .doc td { text-align: left; padding: .45rem .5rem; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
+</style>
+{% endblock %}
+{% block analytics %}{% include "partials/analytics.html" with public=True %}{% endblock %}
+{% block content %}
+<div class="max-w-[1080px] mx-auto px-4 py-10 grid gap-10 lg:grid-cols-[200px_1fr]">
+  <nav class="hidden lg:block text-sm">
+    <div class="sticky top-6 space-y-2 text-slate-600">
+      <a class="block hover:text-primary" href="#overview">Overview</a>
+      <a class="block hover:text-primary" href="#endpoints">Endpoints</a>
+      <a class="block hover:text-primary" href="#claude-code">Claude Code</a>
+      <a class="block hover:text-primary" href="#opencode">opencode</a>
+      <a class="block hover:text-primary" href="#other-clients">Other clients</a>
+      <a class="block hover:text-primary" href="#skills">Skills</a>
+      <a class="block hover:text-primary" href="#oauth">OAuth flow</a>
+      <a class="block hover:text-primary" href="#history">Local history</a>
+      <a class="block hover:text-primary" href="#limits">Limits</a>
+      <a class="block hover:text-primary" href="#tools">Tool reference</a>
+    </div>
+  </nav>
+  <article class="doc min-w-0">
+    <h1 class="text-3xl font-extrabold">MCP server &amp; skills</h1>
+    <p>This page is also available as plain text for agents at <a class="text-primary" href="{% url 'resume:llms_txt' %}">/llms.txt</a>. An MCP server describes itself: every client reads the tool names, descriptions and JSON Schemas from <code>tools/list</code>, so the reference below is generated from the same registry.</p>
+
+    <h2 id="overview">Overview</h2>
+    <p>ResuStack runs no AI. Your agent does the writing on your machine, following the ResuStack <a class="text-primary" href="#skills">skills</a>. The MCP server stores resumes, renders them in {{ catalog_count }} designs and returns links:</p>
+    <ul>
+      <li><strong>preview_url</strong>: a temporary public page (60 min) to look at a resume and download the PDF.</li>
+      <li><strong>share_resume</strong>: a link for someone else, 1 hour to 7 days, revocable.</li>
+      <li><strong>render_pdf</strong>: a one-time PDF download link (10 min).</li>
+    </ul>
+    <p>The website keeps the rest small: list, preview, choose a design, download, delete.</p>
+
+    <h2 id="endpoints">Endpoints</h2>
+    <table>
+      <tr><th>URL</th><th>Auth</th><th>What it serves</th></tr>
+      <tr><td><code>{{ mcp_endpoint }}</code></td><td>OAuth 2.1, or <code>Authorization: Bearer &lt;API token&gt;</code></td><td>All tools, on your account</td></tr>
+      <tr><td><code>{{ mcp_public_endpoint }}</code></td><td>none</td><td>{% for t in mcp_public_tools %}<code>{{ t.name }}</code>{% if not forloop.last %}, {% endif %}{% endfor %}. Nothing is saved; previews expire in 60 min.</td></tr>
+    </table>
+    <p>Transport: Streamable HTTP, POST only, JSON responses, no sessions. Protocol versions 2025-03-26 to 2025-11-25 (with <code>initialize</code>) and 2026-07-28 (<code>server/discover</code>).</p>
+
+    <h2 id="claude-code">Claude Code</h2>
+    <h3>Plugin (recommended): skills + MCP server in one</h3>
+<pre><code>/plugin marketplace add koksalkapucuoglu/resume-enhance
+/plugin install resustack@resustack
+/mcp          # pick "resustack", choose Authenticate, sign in in the browser</code></pre>
+    <p>From a shell instead: <code>claude plugin marketplace add koksalkapucuoglu/resume-enhance</code> and <code>claude plugin install resustack@resustack</code>.</p>
+    <h3>MCP server only</h3>
+<pre><code>claude mcp add --transport http resustack {{ mcp_endpoint }}
+# or, without an account:
+claude mcp add --transport http resustack-public {{ mcp_public_endpoint }}</code></pre>
+
+    <h2 id="opencode">opencode</h2>
+    <p>Skills: <code>npx skills add koksalkapucuoglu/resume-enhance -a opencode</code> (or copy <code>plugins/resustack/skills/*</code> to <code>~/.config/opencode/skills/</code>). MCP server in <code>opencode.json</code>:</p>
+<pre><code>{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "resustack": {
+      "type": "remote",
+      "url": "{{ mcp_endpoint }}"
+    }
+  }
+}</code></pre>
+    <p>Then <code>opencode mcp auth resustack</code> opens the sign-in page. Without an account, use <code>"url": "{{ mcp_public_endpoint }}"</code> with <code>"oauth": false</code>. Newer opencode releases nest servers under <code>"mcp": {"servers": {…}}</code>; the fields are the same.</p>
+
+    <h2 id="other-clients">Other clients</h2>
+    <ul>
+      <li><strong>Claude (web, desktop)</strong>: Settings → Connectors → Add custom connector → <code>{{ mcp_endpoint }}</code>. Claude signs you in with OAuth. Preview results show as an inline card (MCP Apps).</li>
+      <li><strong>Cursor</strong>: <code>~/.cursor/mcp.json</code> → <code>{"mcpServers": {"resustack": {"url": "{{ mcp_endpoint }}"}}}</code>.</li>
+      <li><strong>Codex, Gemini CLI, Goose, VS Code…</strong>: add a remote (Streamable HTTP) server with the URL above. Clients without OAuth can send the API token from your <a class="text-primary" href="{% url 'profile' %}">profile page</a> as <code>Authorization: Bearer …</code>.</li>
+      <li><strong>Skills for 40+ agents</strong>: <code>npx skills add koksalkapucuoglu/resume-enhance</code> detects the agents you have and installs for each.</li>
+    </ul>
+
+    <h2 id="skills">Skills</h2>
+    <p>The writing work that used to run on our servers is now a set of <a class="text-primary" href="https://agentskills.io" rel="noopener">Agent Skills</a> your agent runs locally. They live in <a class="text-primary" href="{{ repo_url }}/tree/main/plugins/resustack/skills" rel="noopener">plugins/resustack/skills</a>.</p>
+    <table>
+      <tr><th>Skill</th><th>Use it to</th></tr>
+      <tr><td><code>resustack</code></td><td>Connect, pick the endpoint, the content schema, local history, preview / share / download / delete.</td></tr>
+      <tr><td><code>resustack-import</code></td><td>Turn a PDF, DOCX, LinkedIn export or notes into a resume; check contact details verbatim; flag what the source does not support.</td></tr>
+      <tr><td><code>resustack-improve</code></td><td>Sharpen bullets without inventing: impact first, numbers only from you, a diff before saving.</td></tr>
+      <tr><td><code>resustack-tailor</code></td><td>Measure a resume against a job posting (covered / partial / missing with evidence), ask about gaps, save a job copy.</td></tr>
+      <tr><td><code>resustack-translate</code></td><td>Make an English or Turkish version as its own resume.</td></tr>
+      <tr><td><code>resustack-focus-areas</code></td><td>Fill “What I'm working on” from the work your agent has seen you do.</td></tr>
+    </table>
+
+    <h2 id="oauth">OAuth flow</h2>
+    <p>You do not need to do anything by hand: a client that gets <code>401</code> from <code>/mcp</code> discovers the rest.</p>
+    <ul>
+      <li>Protected resource metadata: <code>{{ site }}/.well-known/oauth-protected-resource/mcp</code> (RFC 9728)</li>
+      <li>Authorization server metadata: <code>{{ site }}/.well-known/oauth-authorization-server</code> (RFC 8414)</li>
+      <li>Dynamic client registration: <code>{{ site }}/oauth/register</code> (RFC 7591), public clients only</li>
+      <li>Authorize: <code>{{ site }}/oauth/authorize</code>, PKCE S256 required; you sign in (password or Google) and approve</li>
+      <li>Token: <code>{{ site }}/oauth/token</code>; access tokens last 1 hour, refresh tokens 60 days and rotate</li>
+      <li>Revoke: <code>{{ site }}/oauth/revoke</code>, or <em>Connected apps</em> on your profile page</li>
+    </ul>
+
+    <h2 id="history">Local history</h2>
+    <p>The server keeps no versions. Before <code>update_resume</code> or <code>delete_resume</code>, the skills have your agent save the current JSON to <code>.resustack/history/&lt;resume_id&gt;/&lt;UTC timestamp&gt;.json</code> in your working folder. To undo, ask your agent to restore a file from there with <code>update_resume</code>.</p>
+
+    <h2 id="limits">Limits</h2>
+    <ul>
+      <li>Public endpoint: 60 requests/min and 30 previews/hour per address.</li>
+      <li>PDF from a public link: 30/hour per address. Content up to 100 KB of JSON.</li>
+      <li>Account: 120 requests/min, 100 resumes, 10 active share links per resume.</li>
+    </ul>
+
+    <h2 id="tools">Tool reference</h2>
+    {% for t in mcp_tools %}
+    <h3 id="tool-{{ t.name }}"><code>{{ t.name }}</code>{% for p in mcp_public_tools %}{% if p.name == t.name %} <span class="ml-1 rounded bg-emerald-50 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-700">public</span>{% endif %}{% endfor %}{% if t.annotations.destructiveHint %} <span class="ml-1 rounded bg-red-50 px-1.5 py-0.5 text-[11px] font-semibold text-red-700">destructive</span>{% endif %}</h3>
+    <p>{{ t.description }}</p>
+    <details class="mt-2"><summary class="cursor-pointer text-xs font-semibold text-slate-500">Input schema</summary><pre><code>{{ t.inputSchema|pretty_json }}</code></pre></details>
+    {% endfor %}
+  </article>
+</div>
+{% endblock %}

@@ -44,7 +44,7 @@ def _focus_areas_text(arguments):
    and include=true — or include=false if I say I want them stored but not
    printed. set_focus_areas changes only this section, so there is no need to
    read or resend the rest of the resume.
-7. Give me the preview_url it returns."""
+7. Call preview_resume with the resume_id and give me the preview_url."""
 
 
 PROMPTS = {

@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "resustack": {
+      "type": "http",
+      "url": "${RESUSTACK_MCP_URL:-https://resustackapp.com/mcp}"
+    }
+  }
+}

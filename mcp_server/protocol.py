@@ -34,20 +34,40 @@ META_CLIENT_INFO = "io.modelcontextprotocol/clientInfo"
 META_CLIENT_CAPS = "io.modelcontextprotocol/clientCapabilities"
 META_SERVER_INFO = "io.modelcontextprotocol/serverInfo"
 
-SERVER_INFO = {"name": "resustack", "version": "2.0.0"}
+SERVER_INFO = {"name": "resustack", "version": "3.0.0"}
 
-INSTRUCTIONS = (
-    "ResuStack builds and renders resumes. You structure the text; ResuStack "
-    "stores it, versions it, and renders the PDF. Every tool that changes "
-    "something returns a preview_url the user can open. There is no delete "
-    "tool: removing a resume is done by the user on the website. To fill the "
-    "\"What I'm working on\" section from what the user has actually been "
-    "doing, use the focus_areas_from_my_work prompt, or follow the same steps: "
-    "draft, get approval, then set_focus_areas. evaluate_posting measures a "
-    "resume against a job posting and returns the requirement table without "
-    "advice; ask the user first whether to measure on a job branch (a copy "
-    "kept for that posting) or on the resume itself."
+_COMMON = (
+    "ResuStack renders resumes. It runs no AI: you write the content (import a "
+    "PDF the user gives you, improve bullets, tailor to a job posting, "
+    "translate) and ResuStack stores it, renders it with one of its designs "
+    "and gives back links. Content follows the content schema in the tool "
+    "input. Never invent facts the user did not give you. "
 )
+
+INSTRUCTIONS = _COMMON + (
+    "Start with list_resumes. update_resume replaces content (get_resume "
+    "first, send the whole document). The server keeps no history: before "
+    "update_resume or delete_resume, save get_resume's output to a local file "
+    "(.resustack/history/<id>/<timestamp>.json) so the user can undo. "
+    "delete_resume is permanent; confirm first. preview_resume gives a "
+    "temporary link for the user; share_resume makes a link for someone else; "
+    "render_pdf gives a one-time PDF download. To fill the \"What I'm working "
+    "on\" section use the focus_areas_from_my_work prompt. The resustack skills "
+    "(npx skills add koksalkapucuoglu/resume-enhance) describe each workflow."
+)
+
+PUBLIC_INSTRUCTIONS = _COMMON + (
+    "This is the public endpoint: no account, nothing is saved. Call "
+    "list_templates, then preview_resume with the full content to get a link "
+    "that works for 60 minutes (view and PDF download). Keep the JSON locally "
+    "if the user wants to come back to it. For saved resumes, use the "
+    "authenticated endpoint /mcp with OAuth."
+)
+
+
+def instructions(public=False):
+    return PUBLIC_INSTRUCTIONS if public else INSTRUCTIONS
+
 
 # JSON-RPC standard codes.
 PARSE_ERROR = -32700
@@ -136,4 +156,5 @@ def capabilities():
     # No listChanged: the tool set is fixed at deploy time, so there is nothing
     # to notify about, and claiming otherwise would invite a listen stream we
     # would never write to.
-    return {"tools": {}, "prompts": {}}
+    # `resources` carries the MCP Apps view (ui://resustack/preview).
+    return {"tools": {}, "prompts": {}, "resources": {}}

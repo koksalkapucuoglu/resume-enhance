@@ -1,0 +1,40 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<meta name="robots" content="noindex, nofollow"/>
+<meta name="referrer" content="no-referrer"/>
+<title>{% if link.title %}{{ link.title }}{% elif link.owner_name %}{{ link.owner_name }}{% else %}Resume preview{% endif %} · ResuStack</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>body{font-family:Inter,system-ui,sans-serif}</style>
+</head>
+<body class="bg-slate-200 min-h-screen flex flex-col">
+<header class="bg-white border-b border-slate-200">
+  <div class="max-w-[1000px] mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+    <a href="{% url 'resume:index' %}" class="flex items-center gap-2" target="_blank" rel="noopener">
+      <img src="{% static 'img/resustack_logo.png' %}" alt="" class="h-6 w-auto"/>
+      <span class="font-bold text-slate-900">ResuStack</span>
+      <span class="text-xs text-slate-500">· {% if link.kind == 'share' %}shared resume{% else %}temporary preview{% endif %} · expires in {% if minutes_left >= 120 %}{% widthratio minutes_left 60 1 %} h{% else %}{{ minutes_left }} min{% endif %}</span>
+    </a>
+    <div class="flex items-center gap-2">
+      {% if catalog %}
+      <form method="get" class="flex items-center gap-2">
+        <label for="template" class="text-xs text-slate-500">Design</label>
+        <select id="template" name="template" onchange="this.form.submit()" class="rounded-md border border-slate-300 text-sm py-1 pl-2 pr-7">
+          {% for d in catalog %}<option value="{{ d.key }}" {% if d.key == template %}selected{% endif %}>{{ d.name }}{% if d.ats_safe %} · ATS{% endif %}</option>{% endfor %}
+        </select>
+      </form>
+      {% endif %}
+      <a href="{{ pdf_url }}" class="rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-blue-700">Download PDF</a>
+    </div>
+  </div>
+</header>
+<main class="flex-1 py-4 px-2">
+  <iframe title="Resume" src="{{ frame_url }}" class="mx-auto block w-full max-w-[880px] bg-white shadow" style="height: calc(100vh - 90px);"></iframe>
+</main>
+{% if link.kind == 'anonymous' %}
+<p class="text-center text-xs text-slate-500 pb-3">Rendered from JSON sent by an AI agent, without an account. Nothing is kept after the link expires. <a class="underline" href="{% url 'resume:mcp_docs' %}" target="_blank" rel="noopener">How it works</a></p>
+{% endif %}
+</body>
+</html>

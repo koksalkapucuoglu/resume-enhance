@@ -35,7 +35,7 @@
     <main class="max-w-3xl mx-auto px-4 py-12">
         <article class="prose prose-slate max-w-none prose-headings:font-bold prose-a:text-primary">
             <h1>Gizlilik Politikası ve Aydınlatma Metni</h1>
-            <p class="text-sm text-slate-500">Son güncelleme: 3 Ekim 2026</p>
+            <p class="text-sm text-slate-500">Son güncelleme: 20 Aralık 2026</p>
 
             <p>
                 Bu metin, 6698 sayılı Kişisel Verilerin Korunması Kanunu ("KVKK") kapsamında,
@@ -52,76 +52,64 @@
 
             <h2>Kısaca</h2>
             <ul>
-                <li>ResuStack'e girdiğiniz verileri, ürünün çalışabilmesi için saklarız: hesabınız ve özgeçmişleriniz.</li>
-                <li>Verilerinizi satmayız, reklamcılarla paylaşmayız ve reklam takip aracı kullanmayız. Ürünün hangi adımlarının tamamlandığını adınız, e-posta adresiniz veya özgeçmiş içeriğiniz olmadan sayarız.</li>
-                <li>Yapay zekâ özellikleri, sonuç üretmek için özgeçmiş metninizi OpenAI'ye, değerlendirmek ve puanlamak için TypeSafe'e gönderir. Hizmeti işletmemize yardımcı olan diğer sağlayıcılar aşağıda listelenmiştir.</li>
-                <li>Şifreniz hiçbir zaman okunabilir biçimde saklanmaz.</li>
-                <li>Herhangi bir özgeçmişinizi veya hesabınızın tamamını kendiniz silebilirsiniz.</li>
+                <li>ResuStack yapay zekâ çalıştırmaz. Özgeçmişinizi siz ya da kendi seçip çalıştırdığınız bir yapay zekâ ajanı yazar; ResuStack yalnızca ajanın gönderdiğini saklar ve görüntüler.</li>
+                <li>Hesabınızı ve kaydettiğiniz özgeçmişleri saklarız. Önceki sürümleri saklamayız: onları ajanınız kendi bilgisayarınızda tutar.</li>
+                <li>Hesapsız kullanımda herkese açık uç noktaya gönderilen içerik yalnızca önizleme linkinin süresi dolana kadar (en çok 60 dakika) saklanır.</li>
+                <li>Verilerinizi satmayız, reklamcılarla paylaşmayız ve reklam izleyicisi kullanmayız.</li>
+                <li>Herhangi bir özgeçmişi ya da hesabınızın tamamını kendiniz silebilirsiniz.</li>
             </ul>
 
             <h2>İşlediğimiz kişisel veriler</h2>
             <h3>Hesap bilgileri</h3>
             <ul>
-                <li><strong>Kullanıcı adı ve e-posta adresi</strong>: giriş yapabilmeniz ve hesabınızla ilgili size ulaşabilmemiz için.</li>
-                <li><strong>Şifre</strong>: yalnızca tuzlanmış, geri döndürülemez bir özet (hash) olarak saklanır. Şifrenizi okuyamayız; ResuStack'te kimse göremez.</li>
-                <li><strong>Ayarlar ve kullanım</strong>: arayüz dili ve modu, planınız ve plan limitlerini uygulamak için kullanılan aylık kullanım sayaçları.</li>
-                <li><strong>API anahtarları (token)</strong>: bir MCP istemcisi bağlamak için oluşturduğunuz anahtarlar. Profil sayfanızdan istediğiniz zaman yenileyebilir veya iptal edebilirsiniz.</li>
-                <li><strong>Google ile giriş yaparsanız</strong> Google, Google hesap kimliğinizi, adınızı ve e-posta adresinizi bizimle paylaşır. Google erişim anahtarlarını saklamayız ve Google hesabınızdaki başka hiçbir şeye erişim istemeyiz.</li>
+                <li><strong>Kullanıcı adı ve e-posta adresi</strong>: giriş yapmanız ve hesabınızla ilgili size ulaşmamız için.</li>
+                <li><strong>Şifreniz</strong>: yalnızca tuzlanmış tek yönlü özet (hash) olarak saklanır; kimse okuyamaz.</li>
+                <li><strong>Ayarlar</strong>: arayüz dili ile kayıt sırasında verdiğiniz açık rızanın tarihi ve metin sürümü.</li>
+                <li><strong>Bağlı uygulamalar ve anahtarlar</strong>: bir MCP istemcisini OAuth ile bağladığınızda istemcinin adı ve dönüş adresi, her bağlantı için özetlenmiş erişim ve yenileme anahtarları, süreleri ve son kullanım zamanı saklanır. Profil sayfanızda oluşturduğunuz API anahtarları da saklanır. İstediğiniz zaman bağlantıyı kesebilir veya iptal edebilirsiniz.</li>
+                <li><strong>Google ile giriş yaparsanız</strong> Google hesap kimliğiniz, adınız ve e-posta adresiniz bizimle paylaşılır. Google erişim anahtarlarını saklamayız.</li>
             </ul>
 
-            <h3>ResuStack'e girdiğiniz içerik</h3>
+            <h3>Ajanınızın gönderdiği içerik</h3>
             <ul>
-                <li><strong>Özgeçmiş içeriği</strong>: girdiğiniz veya içe aktardığınız bilgiler — genellikle adınız, iletişim bilgileriniz, bağlantılarınız, iş deneyiminiz, eğitim bilgileriniz, yetenekleriniz, projeleriniz ve isteğe bağlı "Şu an üzerinde çalıştıklarım" bölümü.</li>
-                <li><strong>Önceki sürümler</strong>: değişikliklerin geri alınabilmesi için saklanan geri yükleme noktaları.</li>
-                <li><strong>İçe aktarılan dosyalar</strong>: bir PDF veya LinkedIn dışa aktarımı yüklediğinizde, metni çıkarmak için dosya okunur. Dosyanın kendisi saklanmaz; çıkarılan bilgiler özgeçmişiniz olur.</li>
-                <li><strong>İş ilanları</strong>: yapıştırdığınız ilan metni, ilandan bir kez okunan gereksinimler ve özgeçmişinizin bu gereksinimlere göre aldığı puanlar. Başvuru takibi yapmıyoruz: durum, tarih veya nereye başvurduğunuz bilgisi tutulmaz.</li>
-                <li><strong>İlan dalları</strong>: bir özgeçmişi tek bir ilan için geliştirdiğinizde, ana özgeçmişiniz olduğu gibi kalsın diye o ilana ait bir kopyası saklanır.</li>
-                <li><strong>Geri bildirim</strong>: site üzerinden bize gönderdiğiniz mesajlar.</li>
+                <li><strong>Özgeçmiş içeriği</strong>: genellikle adınız, iletişim bilgileriniz, bağlantılarınız, iş geçmişiniz, eğitiminiz, yetenekleriniz, projeleriniz ve isteğe bağlı "Şu an üzerinde çalıştıklarım" bölümü; seçtiğiniz başlık, dil ve tasarımla birlikte.</li>
+                <li><strong>Önizleme ve paylaşım linkleri</strong>: özgeçmişin ve tasarımın bir anlık kopyası; link süresi dolana (önizlemede 60 dakika, paylaşımda en çok 7 gün) ya da siz iptal edene kadar saklanır. Link süresince linke sahip herkes görüntüleyebilir.</li>
+                <li><strong>Hesapsız önizlemeler</strong>: herkese açık uç noktaya hesapsız gönderilen içerik yalnızca böyle bir kopya olarak, hız sınırı için IP adresinizin anahtarlı özetiyle birlikte saklanır ve link süresi dolunca silinir.</li>
+                <li><strong>Geri bildirimler</strong>: bize gönderdiğiniz mesajlar.</li>
             </ul>
+            <p>Ajanınıza verdiğiniz dosyalar (PDF, iş ilanı, notlarınız) ajanınızda kalır. ResuStack'e yalnızca ajanın gönderdiği yapılandırılmış özgeçmiş ulaşır.</p>
 
             <h3>Teknik veriler</h3>
             <ul>
-                <li><strong>Sunucu kayıtları (log)</strong>: istekler ve hatalarla ilgili, IP adresinizi de içerebilen teknik bilgiler. Yalnızca hizmetin çalışması ve güvenliği için kullanılır.</li>
-                <li><strong>Kısa ömürlü sayaçlar</strong>: istek sınırlaması (rate limit) için hesabınıza bağlı tutulan sayaçlar.</li>
-                <li><strong>Ürün kullanım olayları</strong>: bir adımı tamamladığınızda — kayıt, içe aktarma, PDF indirme, ilan puanlama, fiyat sayfasını açma, satın alma — bu adım sayısal hesap kimliğiniz ve kimlik belirtmeyen birkaç ayrıntıyla (örneğin "LinkedIn PDF'i içe aktarıldı" veya "puan aralığı 40–69") kaydedilir. Adınız, e-posta adresiniz, özgeçmiş metniniz, sohbet mesajlarınız veya ilanlar asla kaydedilmez. Ürünün nerede zor kullanıldığını görmek için kullanılır.</li>
-                <li><strong>Hata raporları</strong>: bir şey başarısız olduğunda hata takip aracımıza teknik bir rapor (hata türü, sayfa veya adım, tarayıcı ve sunucu bilgisi) gönderilir. İstek gövdeleri, form içerikleri ve çerezler gönderilmeden önce çıkarılır.</li>
-                <li><strong>Ödemeler</strong>: Pro satın alırsanız Paddle'dan hesabınıza bağlı olarak sipariş numarası, plan, tutar ve para birimi alırız. Kart bilgileriniz bize hiç ulaşmaz.</li>
+                <li><strong>Sunucu kayıtları</strong>: isteklere ve hatalara ilişkin teknik bilgiler; IP adresinizi içerebilir, özgeçmiş içeriği içermez.</li>
+                <li><strong>Kısa ömürlü sayaçlar</strong>: hız sınırı için hesabınıza ya da IP adresinizin özetine bağlı.</li>
+                <li><strong>Ürün kullanım olayları</strong>: bir adımı tamamladığınızda (kayıt, özgeçmiş oluşturma veya silme, PDF indirme, link oluşturma) bu adım sayısal hesap kimliğinizle ve birkaç tanımlayıcı olmayan ayrıntıyla kaydedilir; ad, e-posta veya özgeçmiş içeriği asla kaydedilmez.</li>
+                <li><strong>Hata raporları</strong>: bir şey başarısız olduğunda teknik bir rapor (hata türü, sayfa veya adım, tarayıcı ve sunucu bilgileri) hata izleme hizmetimize gönderilir. İstek gövdeleri, form içerikleri ve çerezler gönderilmeden önce çıkarılır.</li>
             </ul>
-
-            <h2>Tarayıcınızda kalan veriler</h2>
-            <p>
-                Agentic Mod'daki sohbet geçmişiniz ile en son açtığınız özgeçmiş ve ilan bilgisi sunucularımızda değil, tarayıcınızın yerel depolamasında (local storage), her hesap için ayrı tutulur.
-                Tarayıcınızda bu sitenin verilerini temizlediğinizde silinir. Gönderdiğiniz mesajlar ise yanıt üretilmesi için sunucumuz ve yapay zekâ sağlayıcımız tarafından işlenir.
-            </p>
 
             <h2>Çerezler</h2>
             <p>
-                Yalnızca sitenin çalışması için zorunlu çerezleri kullanırız: oturumunuzu açık tutan oturum çerezi, formları sahteciliğe karşı koruyan CSRF çerezi
-                ve "kaydedildi" gibi tek seferlik bildirimleri bir sonraki sayfaya taşıyan kısa ömürlü bir çerez.
-                Analitik veya reklam çerezi kullanmayız. Herkese açık sayfalarımızın (ana sayfa, fiyatlar, kayıt) ziyaretleri çerez veya cihazınızda başka bir saklama olmadan sayılır: analitik sağlayıcımız IP adresiniz ve tarayıcınızdan, günden güne sizi izleyemeyen, geri döndürülemez günlük bir tanımlayıcı türetir.
+                Yalnızca sitenin çalışması için gerekli çerezleri kullanırız: oturumunuzu açık tutan oturum çerezi, formları sahteciliğe karşı koruyan CSRF çerezi
+                ve tek seferlik bildirimleri bir sonraki sayfaya taşıyan kısa ömürlü bir çerez. Analiz veya reklam çerezi kullanmayız. Herkese açık sayfalarımızın ziyaretleri,
+                cihazınızda çerez veya başka bir şey saklanmadan sayılır.
             </p>
 
             <h2>İşleme amaçları ve hukuki sebepler</h2>
             <ul>
                 <li>
-                    <strong>Kullandığınız özellikleri sunmak</strong> — düzenleme, yapay zekâ ile yazma ve puanlama, PDF oluşturma, özgeçmişin bir ilana göre ölçülmesi ve MCP sunucusu.
+                    <strong>Kullandığınız özellikleri sunmak</strong> — özgeçmişleri saklamak ve görüntülemek, PDF, önizleme ve paylaşım linkleri ve MCP sunucusu.
                     Hukuki sebep: bir sözleşmenin kurulması veya ifasıyla doğrudan ilgili olması (KVKK m. 5/2-c).
                 </li>
                 <li>
-                    <strong>Plan limitlerini uygulamak, güvenliği sağlamak ve kötüye kullanımı önlemek.</strong>
+                    <strong>Güvenliği sağlamak ve kötüye kullanımı hız sınırlarıyla önlemek.</strong>
                     Hukuki sebep: temel hak ve özgürlüklerinize zarar vermemek kaydıyla meşru menfaatimiz (KVKK m. 5/2-f).
                 </li>
                 <li>
-                    <strong>E-posta doğrulama ve şifre sıfırlama gibi hesap e-postaları göndermek ve bize yazdığınızda yanıt vermek.</strong>
+                    <strong>Şifre sıfırlama gibi hesap e-postaları göndermek ve bize yazdığınızda yanıt vermek.</strong>
                     Hukuki sebep: sözleşmenin ifası (KVKK m. 5/2-c).
                 </li>
                 <li>
-                    <strong>Hataları bulup düzeltmek ve ürünün hangi adımlarında zorlanıldığını görmek.</strong>
+                    <strong>Hataları bulup düzeltmek ve ürünün hangi adımlarının kullanıldığını görmek.</strong>
                     Hukuki sebep: temel hak ve özgürlüklerinize zarar vermemek kaydıyla meşru menfaatimiz (KVKK m. 5/2-f).
-                </li>
-                <li>
-                    <strong>Pro erişimini satmak ve satın alma kaydını tutmak.</strong>
-                    Hukuki sebep: sözleşmenin ifası (KVKK m. 5/2-c) ve hukuki yükümlülüğümüz (KVKK m. 5/2-ç).
                 </li>
                 <li>
                     <strong>Yetkili makamların talepleri.</strong>
@@ -133,66 +121,46 @@
             <h2>Verilerin aktarıldığı taraflar</h2>
             <p>Verileri yalnızca ResuStack'i işletmemize yardımcı olan hizmet sağlayıcılarla ve yalnızca ihtiyaç duydukları ölçüde paylaşırız:</p>
             <ul>
-                <li>
-                    <strong>OpenAI</strong> (Amerika Birleşik Devletleri) — yapay zekâ özelliklerini kullandığınızda sonuç üretmek için ilgili metin gönderilir:
-                    özgeçmiş içeriği, içe aktarılan dosyalardan çıkarılan metin, sohbet mesajlarınız ve ilan açıklamaları.
-                    Bkz. <a href="https://openai.com/policies/privacy-policy/">OpenAI gizlilik politikası</a>.
-                </li>
-                <li>
-                    <strong>TypeSafe</strong> (Amerika Birleşik Devletleri) — metni Jev modeliyle değerlendirir ve puanlar: özgeçmişin bir ilanla ne kadar
-                    eşleştiği, içe aktarılan alanların geldikleri dosyada yer alıp almadığı ve asistanın yapacağı işlemin isteğinizle uyuşup uyuşmadığı.
-                    OpenAI'ye gönderilenle aynı türde metin gönderilir. TypeSafe aldığı metinle model eğitmez.
-                    Bkz. <a href="https://www.typesafe.ai/privacy-policy">TypeSafe gizlilik politikası</a>.
-                </li>
                 <li><strong>Hetzner</strong> (Almanya) — uygulamayı barındırır ve veritabanını saklar.</li>
                 <li>
-                    <strong>Cloudflare</strong> — alan adımızın DNS hizmetini sağlar ve sitenin önünde vekil sunucu (proxy) olarak çalışır. ResuStack'e gelen trafik
-                    Cloudflare üzerinden geçer; Cloudflare siteyi sunmak ve korumak için IP adresinizi ve istek bilgilerini işler.
+                    <strong>Cloudflare</strong> — alan adımızın DNS hizmetini sağlar ve sitenin önünde vekil sunucu olarak çalışır. ResuStack'e gelen trafik Cloudflare üzerinden geçer;
+                    Cloudflare siteyi sunmak ve korumak için IP adresinizi ve istek bilgilerinizi işler.
                 </li>
-                <li><strong>Google</strong> — tercih ederseniz Google hesabınızla giriş yapmanızı sağlar, hesap e-postalarını Gmail üzerinden iletir ve sayfalarımızın yüklediği yazı tiplerini (Google Fonts) sunar.</li>
+                <li><strong>Google</strong> — dilerseniz Google hesabınızla giriş yapmanızı sağlar, hesap e-postalarını Gmail üzerinden iletir ve sayfalarımızın yüklediği yazı tiplerini (Google Fonts) sunar.</li>
+                <li><strong>Sentry</strong> (Functional Software, Inc.; AB veri bölgesi) — yukarıda açıklanan hata raporlarını, giriş yapmışsanız hesap kimliğinizle birlikte alır.</li>
+                <li><strong>PostHog</strong> (PostHog Inc.; AB bulutu, Almanya) — yukarıda açıklanan ürün kullanım olaylarını ve çerezsiz sayfa ziyareti sayımlarını alır.</li>
                 <li>
-                    <strong>Paddle</strong> (Paddle.com Market Ltd, Birleşik Krallık) — Pro satın alımlarında yeniden satıcımız ve kayıtlı satıcı (merchant of record). Satın aldığınızda
-                    adınızı, e-posta adresinizi, fatura ülkenizi ve ödeme bilgilerinizi Paddle toplar; faturayı keser, vergi ve iadeleri yönetir.
-                    Bkz. <a href="https://www.paddle.com/legal/privacy">Paddle gizlilik bildirimi</a>.
-                </li>
-                <li>
-                    <strong>Sentry</strong> (Functional Software, Inc.; AB veri bölgesi) — yukarıda açıklanan hata raporlarını, giriş yapmışsanız hesap kimliğinizle birlikte alır.
-                </li>
-                <li>
-                    <strong>PostHog</strong> (PostHog Inc.; AB bulutu, Almanya) — yukarıda açıklanan ürün kullanım olaylarını ve çerezsiz sayfa ziyareti sayımlarını alır.
-                </li>
-                <li>
-                    <strong>İçerik dağıtım ağları</strong> — sayfalarımız <code>cdn.tailwindcss.com</code> ve <code>unpkg.com</code> üzerinden, yukarıdaki özellikler açıkken ayrıca <code>cdn.paddle.com</code>, <code>browser.sentry-cdn.com</code> ve PostHog üzerinden betik yükler.
+                    <strong>İçerik dağıtım ağları</strong> — sayfalarımız <code>cdn.tailwindcss.com</code> üzerinden, hata izleme açıkken ayrıca <code>browser.sentry-cdn.com</code> üzerinden betik yükler.
                     Google Fonts gibi bu hizmetler de tarayıcınız dosyaları yüklediğinde IP adresinizi ve tarayıcı bilgilerinizi alır.
                 </li>
             </ul>
             <p>
-                Bu sağlayıcıların tamamı yurt dışındadır. Kişisel verileriniz, hizmetin sunulması amacıyla ve hesap oluştururken verdiğiniz
+                Bu sağlayıcıların bir kısmı yurt dışındadır. Kişisel verileriniz, hizmetin sunulması amacıyla ve hesap oluştururken verdiğiniz
                 açık rızaya dayanarak (KVKK m. 9) yurt dışına aktarılır. Açık rızanızı dilediğiniz zaman geri alabilirsiniz; hizmet bu aktarımlar
                 olmadan çalışamadığından geri alma, hesabınızı Profil sayfanızdan silerek yapılır.
             </p>
             <p>
-                <strong>Bağladığınız MCP istemcileri.</strong> Claude veya başka bir MCP istemcisini API anahtarınızla bağlarsanız, bu istemci talimatlarınız doğrultusunda
-                özgeçmişlerinizi okuyabilir ve değiştirebilir. İstemcinin verileri nasıl işlediği, kendi sağlayıcısının gizlilik politikasına tabidir.
+                <strong>Kullandığınız ajan ve MCP istemcileri.</strong> Bağladığınız yapay zekâ ajanı (örneğin Claude, Claude Code, opencode veya Cursor) ve arkasındaki model,
+                talimatlarınız doğrultusunda özgeçmişlerinizi okur ve yazar. ResuStack bunları seçmez ve denetlemez; verileri nasıl işledikleri kendi sağlayıcılarının gizlilik politikalarına tabidir.
             </p>
             <p>Kanunen zorunlu olduğu hâllerde veriler yetkili kurum ve kuruluşlarla da paylaşılabilir.</p>
 
             <h2>Saklama süreleri</h2>
             <ul>
-                <li><strong>Özgeçmişler, sürümler, ilanlar ve puanlar</strong>, siz silene veya hesabınızı silene kadar saklanır.</li>
+                <li><strong>Özgeçmişler</strong>, siz silene veya hesabınızı silene kadar saklanır.</li>
+                <li><strong>Önizleme ve paylaşım linkleri</strong> süreleri dolduğunda, siz iptal ettiğinizde ya da özgeçmiş silindiğinde silinir.</li>
+                <li><strong>OAuth anahtarları</strong> yenilenmezse 1 saat (erişim) ve 60 gün (yenileme) sonra geçersiz olur; uygulamanın bağlantısını kestiğinizde hemen sona erer.</li>
                 <li><strong>Kullanım olayları ve hata raporları</strong> PostHog ve Sentry'de sırasıyla en çok 12 ay ve 90 gün saklanır.</li>
-                <li><strong>Satın alma kayıtları</strong> vergi mevzuatının gerektirdiği süre boyunca, hesap silinse de hesapla ilişkisi kesilerek saklanır.</li>
-                <li><strong>Bir özgeçmişi sildiğinizde</strong> geri yükleme noktaları, dil sürümleri ve ondan çıkarılan ilan dalları puanlarıyla birlikte silinir. Yapıştırdığınız bir ilan, siz onu veya hesabınızı silene kadar saklanır.</li>
                 <li>
-                    <strong>Hesabınızı Profil sayfanızdan sildiğinizde</strong> hesabınız, ayarlarınız, özgeçmişleriniz, geri yükleme noktalarınız, dil sürümleriniz,
-                    ilan dallarınız, ilanlarınız, puanlarınız ve API anahtarlarınız kalıcı olarak silinir. Gönderdiğiniz geri bildirimler adınızla ilişkisi kesilerek saklanır. Bu işlem geri alınamaz.
+                    <strong>Hesabınızı Profil sayfanızdan sildiğinizde</strong> hesabınız, ayarlarınız, özgeçmişleriniz, linkleri, bağlı uygulamalarınız ve anahtarlarınız kalıcı olarak silinir.
+                    Gönderdiğiniz geri bildirimler adınızla ilişkisi kesilerek saklanır. Bu işlem geri alınamaz.
                 </li>
             </ul>
 
             <h2>Güvenlik</h2>
             <p>
-                Site HTTPS üzerinden sunulur. Şifreler özetlenerek (hash) saklanır. Verilerinize yapılan her istek hesabınızla doğrulanır ve
-                API anahtarları istediğiniz zaman iptal edilebilir. Hiçbir saklama veya iletim yöntemi kusursuz değildir; ancak verilerinizi korumak için çalışırız.
+                Site HTTPS üzerinden sunulur. Şifreler özetlenerek saklanır; OAuth kodları, anahtarları ve önizleme linki anahtarları yalnızca özet olarak tutulur.
+                Verilerinize yapılan her istek hesabınızla doğrulanır. Hiçbir saklama veya iletim yöntemi kusursuz değildir; ancak verilerinizi korumak için çalışırız.
             </p>
 
             <h2>KVKK kapsamındaki haklarınız</h2>

@@ -1,0 +1,19 @@
+{
+  "name": "resustack",
+  "owner": {
+    "name": "Köksal Kapucuoğlu",
+    "url": "https://github.com/koksalkapucuoglu"
+  },
+  "metadata": {
+    "description": "ResuStack: your agent writes the resume, ResuStack renders it."
+  },
+  "plugins": [
+    {
+      "name": "resustack",
+      "source": "./plugins/resustack",
+      "description": "Skills and MCP server for writing, tailoring and rendering resumes with ResuStack.",
+      "category": "productivity",
+      "homepage": "https://resustackapp.com/docs/mcp/"
+    }
+  ]
+}

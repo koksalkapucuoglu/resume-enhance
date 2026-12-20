@@ -16,8 +16,11 @@ spec rather than the only option:
 
   * **Bearer tokens only, no cookies.** Accepting the site session here would
     make /mcp a CSRF target: a page on another origin could POST a tool call
-    and the browser would attach the cookie. A token has to be pasted in
-    deliberately, so there is nothing for a third-party page to ride on.
+    and the browser would attach the cookie. The token is either an OAuth
+    access token (oauth/) or the API token from the profile page.
+  * **/mcp/public needs no token** and serves only the tools marked public
+    (templates, temporary previews). It is a separate URL because /mcp has to
+    answer 401 for an OAuth client to start signing the person in.
 """
 
 import json
@@ -25,13 +28,15 @@ import logging
 from urllib.parse import urlparse
 
 from django.conf import settings
-from django.core.cache import cache
 from django.http import HttpResponse, JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 from rest_framework.authtoken.models import Token
 
-from . import protocol, registry
+from core.net import ip_hash, over_limit
+from oauth.views import user_for_access_token, www_authenticate
+
+from . import protocol, registry, ui_resources
 from . import tools as _tools  # noqa: F401  (importing registers the tools)
 from . import prompts
 from .protocol import ProtocolError
@@ -48,6 +53,8 @@ DISCOVER_TTL_MS = 300_000
 
 RATE_LIMIT_CALLS = 120
 RATE_LIMIT_WINDOW = 60
+# The public endpoint, per address.
+PUBLIC_RATE_LIMIT_CALLS = 60
 
 
 def _json(payload, status=200):
@@ -86,6 +93,9 @@ def _authenticate(request):
     parts = header.split()
     if len(parts) != 2 or parts[0].lower() not in ("bearer", "token"):
         return None
+    user = user_for_access_token(parts[1])
+    if user is not None:
+        return user
     try:
         return Token.objects.select_related("user").get(key=parts[1]).user
     except Token.DoesNotExist:
@@ -93,15 +103,7 @@ def _authenticate(request):
 
 
 def _rate_limited(user):
-    key = f"mcp_rate_{user.pk}"
-    # add() only sets the counter when it is not already there, so the window
-    # starts on the first call and expires on its own.
-    cache.add(key, 0, RATE_LIMIT_WINDOW)
-    try:
-        count = cache.incr(key)
-    except ValueError:  # the key expired between add() and incr()
-        return False
-    return count > RATE_LIMIT_CALLS
+    return over_limit(f"mcp_rate_{user.pk}", RATE_LIMIT_CALLS, RATE_LIMIT_WINDOW)
 
 
 def _is_modern(body, header_version):
@@ -187,18 +189,18 @@ def _check_modern_headers(request, body):
 # --------------------------------------------------------------------------
 
 
-def _initialize(params):
+def _initialize(params, public):
     """The legacy handshake. Modern clients never send this."""
     requested = params.get("protocolVersion")
     return {
         "protocolVersion": protocol.negotiate_legacy(requested),
         "capabilities": protocol.capabilities(),
         "serverInfo": protocol.SERVER_INFO,
-        "instructions": protocol.INSTRUCTIONS,
+        "instructions": protocol.instructions(public),
     }
 
 
-def _discover():
+def _discover(public):
     """
     The modern replacement for the handshake. It is a plain request with no
     state behind it, so a client may call it, skip it, or cache it.
@@ -207,15 +209,15 @@ def _discover():
         "resultType": "complete",
         "supportedVersions": protocol.SUPPORTED_VERSIONS,
         "capabilities": protocol.capabilities(),
-        "instructions": protocol.INSTRUCTIONS,
+        "instructions": protocol.instructions(public),
         "ttlMs": DISCOVER_TTL_MS,
         "cacheScope": "public",
         "_meta": {protocol.META_SERVER_INFO: protocol.SERVER_INFO},
     }
 
 
-def _tools_list(modern):
-    result = {"tools": registry.descriptors()}
+def _tools_list(modern, public):
+    result = {"tools": registry.descriptors(public_only=public)}
     if modern:
         # The tool list is identical for every caller, so it is safe for a
         # client to share one copy across users — that is what "public" means.
@@ -225,11 +227,11 @@ def _tools_list(modern):
     return result
 
 
-def _tools_call(params, user, request, modern):
+def _tools_call(params, user, request, modern, public):
     name = params.get("name")
     if not name:
         raise ProtocolError(protocol.INVALID_PARAMS, "Missing tool name.")
-    if not registry.exists(name):
+    if not registry.exists(name, public_only=public):
         # An unknown tool is a malformed request, not something the model can
         # talk its way out of, so it is a protocol error rather than isError.
         raise ProtocolError(
@@ -241,19 +243,37 @@ def _tools_call(params, user, request, modern):
     return result
 
 
-def _dispatch(method, params, user, request, modern):
+def _complete(result, modern, cacheable=False):
+    if modern:
+        result["resultType"] = "complete"
+        if cacheable:
+            result["ttlMs"] = TOOLS_TTL_MS
+            result["cacheScope"] = "public"
+    return result
+
+
+def _dispatch(method, params, user, request, modern, public=False):
     if method == "server/discover":
-        return _discover()
+        return _discover(public)
     if method == "initialize":
-        return _initialize(params)
+        return _initialize(params, public)
     if method == "ping":
         return {}
     if method == "tools/list":
-        return _tools_list(modern)
+        return _tools_list(modern, public)
     if method == "tools/call":
-        return _tools_call(params, user, request, modern)
+        return _tools_call(params, user, request, modern, public)
+    if method == "resources/list":
+        return _complete({"resources": [ui_resources.descriptor()]}, modern, cacheable=True)
+    if method == "resources/templates/list":
+        return _complete({"resourceTemplates": []}, modern, cacheable=True)
+    if method == "resources/read":
+        if params.get("uri") != ui_resources.URI:
+            raise ProtocolError(protocol.INVALID_PARAMS, f"Unknown resource: {params.get('uri')}")
+        origin = request.build_absolute_uri("/").rstrip("/")
+        return _complete(ui_resources.read(origin), modern)
     if method == "prompts/list":
-        result = {"prompts": prompts.descriptors()}
+        result = {"prompts": [] if public else prompts.descriptors()}
         if modern:
             result["resultType"] = "complete"
             result["ttlMs"] = TOOLS_TTL_MS
@@ -263,6 +283,8 @@ def _dispatch(method, params, user, request, modern):
         name = params.get("name")
         if not name:
             raise ProtocolError(protocol.INVALID_PARAMS, "Missing prompt name.")
+        if public:
+            raise ProtocolError(protocol.INVALID_PARAMS, f"Unknown prompt: {name}")
         result = prompts.get(name, params.get("arguments"))
         if modern:
             result["resultType"] = "complete"
@@ -280,6 +302,16 @@ def _dispatch(method, params, user, request, modern):
 @csrf_exempt
 @require_http_methods(["POST", "GET", "DELETE", "OPTIONS"])
 def mcp_endpoint(request):
+    return _handle(request, public=False)
+
+
+@csrf_exempt
+@require_http_methods(["POST", "GET", "DELETE", "OPTIONS"])
+def mcp_public_endpoint(request):
+    return _handle(request, public=True)
+
+
+def _handle(request, public):
     if request.method == "OPTIONS":
         response = HttpResponse(status=204)
         response["Allow"] = "POST"
@@ -305,25 +337,35 @@ def mcp_endpoint(request):
             status=403,
         )
 
-    user = _authenticate(request)
-    if user is None or not user.is_active:
-        response = _json(
-            protocol.failure(
-                None,
-                protocol.INVALID_REQUEST,
-                "Authentication required. Send `Authorization: Bearer <token>` "
-                "with the API token from your ResuStack profile page.",
-            ),
-            status=401,
-        )
-        response["WWW-Authenticate"] = 'Bearer realm="resustack"'
-        return response
+    if public:
+        user = None
+        if over_limit(f"mcp_public_{ip_hash(request)}", PUBLIC_RATE_LIMIT_CALLS, RATE_LIMIT_WINDOW):
+            return _json(
+                protocol.failure(None, protocol.INTERNAL_ERROR, "Too many requests."),
+                status=429,
+            )
+    else:
+        user = _authenticate(request)
+        if user is None or not user.is_active:
+            response = _json(
+                protocol.failure(
+                    None,
+                    protocol.INVALID_REQUEST,
+                    "Authentication required. Connect with OAuth (your MCP client "
+                    "opens a ResuStack sign-in page), or send "
+                    "`Authorization: Bearer <token>` with the API token from your "
+                    "profile page. Without an account, use /mcp/public.",
+                ),
+                status=401,
+            )
+            response["WWW-Authenticate"] = www_authenticate(request)
+            return response
 
-    if _rate_limited(user):
-        return _json(
-            protocol.failure(None, protocol.INTERNAL_ERROR, "Too many requests."),
-            status=429,
-        )
+        if _rate_limited(user):
+            return _json(
+                protocol.failure(None, protocol.INTERNAL_ERROR, "Too many requests."),
+                status=429,
+            )
 
     try:
         body = json.loads(request.body.decode("utf-8"))
@@ -372,7 +414,7 @@ def mcp_endpoint(request):
         )
 
     try:
-        result = _dispatch(method, params, user, request, modern)
+        result = _dispatch(method, params, user, request, modern, public)
     except ProtocolError as exc:
         return _json(
             protocol.failure(request_id, exc.code, exc.message, exc.data),

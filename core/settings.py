@@ -63,11 +63,10 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "core",
     "resume",
-    "crispy_forms",
-    "crispy_bootstrap4",
     "rest_framework",
     "rest_framework.authtoken",
     "mcp_server",
+    "oauth",
     # Sign in with Google. Only allauth's social side is used; sign-in, sign-up
     # and passwords stay on ResuStack's own views.
     "allauth",
@@ -221,9 +220,8 @@ GOOGLE_LOGIN_ENABLED = bool(GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRE
 
 ACCOUNT_LOGIN_METHODS = {"username"}
 ACCOUNT_SIGNUP_FIELDS = ["username*", "email*", "password1*", "password2*"]
-# allauth sends no verification mail. Email sign-ups use ResuStack's own soft
-# verification (core/email_verification.py); Google sign-ups arrive with an
-# address Google verified, or are refused (core/adapters.py).
+# allauth sends no verification mail. Google sign-ups arrive with an address
+# Google verified, or are refused (core/adapters.py).
 ACCOUNT_EMAIL_VERIFICATION = "none"
 ACCOUNT_UNIQUE_EMAIL = True
 
@@ -259,9 +257,6 @@ SOCIALACCOUNT_PROVIDERS = {
         ),
     }
 }
-
-# How long the link in a verification email stays valid, in seconds.
-EMAIL_VERIFICATION_MAX_AGE = 3 * 24 * 60 * 60
 
 # Email Configuration
 # For development: emails are printed to console
@@ -322,45 +317,12 @@ LOGGING = {
             "level": "WARNING",
             "propagate": False,
         },
-        # The TypeSafe SDK logs request and response bodies at DEBUG — resume
-        # text and job postings. Pinned above that so a stray
-        # TYPESAFE_LOG_LEVEL=debug cannot put user content in the logs.
-        "typesafe_sdk": {
-            "handlers": ["console"],
-            "level": "WARNING",
-            "propagate": False,
-        },
     },
     "root": {
         "handlers": ["console"],
         "level": "INFO",
     },
 }
-
-CRISPY_ALLOWED_TEMPLATE_PACKS = "bootstrap4"
-
-CRISPY_TEMPLATE_PACK = "bootstrap4"
-
-OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY")
-
-# TypeSafe (Jev) answers the typed judgments — match scoring, import checks,
-# tool-call guardrails. Text generation stays with OpenAI. The model is pinned
-# to an exact release so stored scores do not drift when `jev-latest` moves;
-# bump it deliberately, after `manage.py jev_eval`.
-TYPESAFE_API_KEY = os.environ.get("TYPESAFE_API_KEY", "")
-# The test runner loads the same .env; without this a test that forgot to mock
-# Jev would quietly call the real API. Tests that need a key override it.
-if len(sys.argv) > 1 and sys.argv[1] == "test":
-    TYPESAFE_API_KEY = ""
-TYPESAFE_MODEL = os.environ.get("TYPESAFE_MODEL", "jev-1.13.0")
-TYPESAFE_TIMEOUT = float(os.environ.get("TYPESAFE_TIMEOUT", "15"))
-
-
-# Map LaTeX templates to HTML preview templates (Phase 4)
-# TEX_PREVIEW_HTML_MAP = {
-#     'faangpath_simple_template.tex': 'faangpath_simple_template_preview.html'
-# }
-
 
 # Derived from the design catalogue so a template added there is immediately
 # renderable, selectable in the editor and listed over MCP.
@@ -387,73 +349,7 @@ MCP_REGISTRY_AUTH = os.environ.get("MCP_REGISTRY_AUTH", "")
 # The version of the privacy policy a new user consents to at sign-up — the
 # "Last updated" date on /privacy/ and /gizlilik/. Change it together with the
 # policy text, so each stored consent points at the words it agreed to.
-PRIVACY_POLICY_VERSION = "2026-10-03"
-
-# Restore points kept per resume, for every plan. Each is a full copy of the
-# content (a few KB), so a bound keeps the table from growing with every edit.
-REVISION_HISTORY_LIMIT = 10
-
-# Subscription Tier Limits
-FREE_TIER_LIMITS = {
-    # One pool for every AI action: PDF import, bullet enhancement, improvement
-    # draft, chat message. Monthly. See UserProfile.usage().
-    "ai_credits": 30,
-    "download_count": 5,  # Monthly PDF downloads
-    "resume_count": 3,  # Base resumes in total (language versions and job copies are free)
-    "job_branch_count": 3,  # Job copies in total
-}
-
-def _env_key(name, default=""):
-    """
-    A key pasted into a hosting panel, cleaned: surrounding whitespace and one
-    pair of quotes removed. A stray quote or newline in a webhook secret makes
-    every signature check fail with nothing visibly wrong.
-    """
-    value = (os.environ.get(name) or default).strip()
-    if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
-        value = value[1:-1].strip()
-    return value
-
-
-# Purchasable access. One-time periods, not subscriptions — see
-# resume/services/payment_service.py for why. Prices are Paddle price ids
-# (pri_...), one per plan; amounts shown here must match them.
-PREMIUM_PLANS = [
-    {
-        "code": "pro_3m",
-        "name": "Pro · 3 months",
-        "days": 90,
-        "price_display": "$9",
-        "blurb": "Covers a typical job search.",
-        "price_id": _env_key("PADDLE_PRICE_PRO_3M"),
-        "highlight": True,
-    },
-    {
-        "code": "pro_12m",
-        "name": "Pro · 12 months",
-        "days": 365,
-        "price_display": "$24",
-        "blurb": "For a longer search, or coming back for the next one.",
-        "price_id": _env_key("PADDLE_PRICE_PRO_12M"),
-        "highlight": False,
-    },
-]
-
-PAYMENTS = {
-    # "coming_soon" until Paddle has approved the account: the plans are shown
-    # so people know what Pro costs, but nothing tries to take money. "test"
-    # opens checkout to staff accounts only (sandbox test on the live site).
-    # "live" opens it to everyone. Both need the client token and webhook
-    # secret as well (see payment_service).
-    "STATUS": _env_key("PAYMENT_STATUS", "coming_soon"),
-    "PROVIDER": "paddle",
-    # "sandbox" (sandbox-vendors.paddle.com) or "production".
-    "ENVIRONMENT": _env_key("PADDLE_ENVIRONMENT", "sandbox"),
-    # Client-side token (test_... / live_...): public, used by Paddle.js.
-    "CLIENT_TOKEN": _env_key("PADDLE_CLIENT_TOKEN"),
-    # Secret key of the notification destination: verifies webhooks.
-    "WEBHOOK_SECRET": _env_key("PADDLE_WEBHOOK_SECRET"),
-}
+PRIVACY_POLICY_VERSION = "2026-12-20"
 
 # Error tracking (Sentry). Off without a DSN. Errors only — see core/observability.py.
 SENTRY_DSN = os.environ.get("SENTRY_DSN", "")
@@ -470,23 +366,22 @@ if len(sys.argv) > 1 and sys.argv[1] == "test":
     POSTHOG_API_KEY = ""
 POSTHOG_HOST = os.environ.get("POSTHOG_HOST", "https://eu.i.posthog.com")
 
-# Where people reach a human: legal pages, payment questions, refunds.
-CONTACT_EMAIL = os.environ.get("CONTACT_EMAIL", "privacy@resustackapp.com")
-# Date shown on the Terms of Service and Refund Policy.
-TERMS_UPDATED = "4 October 2026"
+# The public source repository, linked from the site and the docs.
+REPOSITORY_URL = "https://github.com/koksalkapucuoglu/resume-enhance"
+# Where people can support the project (GitHub Sponsors, Buy Me a Coffee...).
+# Sponsor links are hidden while this is empty.
+SPONSOR_URL = os.environ.get("SPONSOR_URL", "")
 
-# Agent Chat Rate Limiting
-AGENT_CHAT_RATE_LIMIT = {
-    "max_requests": 20,  # Maximum requests per window
-    "window_seconds": 60,  # Time window in seconds
-}
+# Where people reach a human: legal pages and privacy requests.
+CONTACT_EMAIL = os.environ.get("CONTACT_EMAIL", "privacy@resustackapp.com")
+# Date shown on the Terms of Service.
+TERMS_UPDATED = "20 December 2026"
 
 # Cache backend.
 #
-# Must be shared across processes: gunicorn runs several workers, and both the
-# agent's pending-approval state and the chat rate limit are meaningless if
-# each worker keeps its own copy — an approval parked by one worker looks
-# expired to the next. LocMemCache is per-process, so it is only used when
+# Must be shared across processes: gunicorn runs several workers, and rate
+# limits and single-use download links are meaningless if each worker keeps
+# its own copy. LocMemCache is per-process, so it is only used when
 # running a single-process dev server without a database cache table.
 CACHES = {
     "default": {

@@ -1,25 +1,28 @@
 # ResuStack — Architecture & Development Guide
 
-> This document is written for AI agents and new contributors. Read it before making any change.
+> For AI agents and new contributors. Read it before making any change.
 >
-> **Docs map:** `.claude/HANDOFF.md` (current state, owner's pending steps, what to build next) ·
-> `.claude/integrations/` (one file per external service: code, env vars, rules, setup) ·
-> `.claude/product/` (product analysis, pre-sales feature tree). No secrets in any of them — variable names only.
+> **Docs map:** `.claude/HANDOFF.md` (current state, owner's pending steps, what next) ·
+> `.claude/integrations/` (one file per external service) ·
+> `.claude/product/agent-first-2026-12.md` (why the app is shaped like this). No secrets in any of them.
+>
+> **History:** until December 2026 ResuStack was a full app with a form editor, an agentic chat,
+> OpenAI/TypeSafe features and Paddle payments. That version is tag **`v1-full-app`**. Do not
+> bring those features back into `main`.
 
 ## Quick Facts
 
 | | |
 |---|---|
-| **App Name** | ResuStack (formerly resume-enhance) |
-| **Tech Stack** | Django 4.2, HTMX, TailwindCSS (CDN), Vanilla JS (DRF is installed only for `authtoken`, used by MCP) |
+| **What it is** | An MCP server + Agent Skills for resumes. The person's own agent writes; ResuStack stores, renders (14 designs), and makes PDF / preview / share links |
+| **AI on the server** | **None.** No OpenAI, no Jev. Writing work (import, improve, tailor, translate) lives in `plugins/resustack/skills/` and runs in the user's agent |
+| **Tech Stack** | Django 4.2, Tailwind (CDN), vanilla JS. DRF only for `authtoken` |
 | **Database** | PostgreSQL 15 |
-| **AI** | OpenAI `gpt-4o-mini` via `resume/openai_engine.py` (writes text); TypeSafe Jev via `resume/typesafe_engine.py` (typed judgments) |
-| **PDF Engine** | WeasyPrint (HTML/CSS → PDF) |
-| **Auth** | Django built-in auth + custom `SignupView`, `ProfileView` |
-| **Payments** | Merchant-of-record adapter (`payment_service`, Paddle implemented; Paddle live rejected, Dodo next), one-time Pro periods, `PAYMENT_STATUS` coming_soon / test (staff only) / live — `integrations/payments.md` |
-| **Observability** | Sentry (errors only) + PostHog (content-free funnel events) — `core/observability.py`, `core/analytics.py` |
-| **Deployment** | Dokploy (Dockerfile build, Traefik); every push to `main` deploys |
-| **Main Purpose** | AI-powered resume builder: create manually or import from PDF, enhance with AI, export as PDF |
+| **PDF Engine** | WeasyPrint |
+| **Auth** | Django auth + Google (allauth) for the site; OAuth 2.1 (`oauth/`) or API token for `/mcp` |
+| **Payments** | None. Free and open source; optional `SPONSOR_URL` link |
+| **Observability** | Sentry (errors) + PostHog (content-free events) — `core/observability.py`, `core/analytics.py` |
+| **Deployment** | Dokploy (Dockerfile, Traefik) behind Cloudflare; every push to `main` deploys |
 
 ---
 
@@ -27,575 +30,134 @@
 
 ```
 resume-enhance/
-├── .claude/                # CLAUDE.md, HANDOFF.md, integrations/*.md, product/*.md
-├── core/                   # Django project (settings, root URLs, auth + error views)
-│   ├── settings.py         # All config: DB, email, logging, limits, plans, integrations
-│   ├── urls.py             # Root router: resume.urls + /mcp + auth + allauth; handler400/403/404/500
-│   ├── views.py            # SignupView, ProfileView, verify_email, delete_account, error pages
-│   ├── observability.py    # Sentry init + scrubbing, report_degraded(), report_exception()
-│   └── analytics.py        # PostHog track() + the EVENTS contract
-│
-├── resume/                 # Main application (all business logic lives here)
-│   ├── models.py           # Resume, ResumeRevision, JobPosting, Evaluation, Feedback, UserProfile (usage()), Purchase
-│   ├── views.py            # Web views: dashboard, editor, import, enhance, preview, agent, evaluation, pricing, webhook
-│   ├── forms.py            # UserInfoForm, EducationForm, ExperienceForm, ProjectForm + custom fields
-│   ├── openai_engine.py    # All OpenAI calls
-│   ├── typesafe_engine.py  # All Jev calls (ask)
-│   ├── resume_templates.py # The 14-design catalogue
-│   ├── i18n.py             # UI strings, en + tr
-│   ├── urls.py             # resume app URL patterns (app_name='resume')
-│   ├── services/           # pdf, payment, agent (loop/tools/guard/service), import_check,
-│   │                       # evaluation, improvement, job_match, revision, diff, download_links
-│   ├── templates/          # editor, dashboards, pricing, legal pages, PDF layouts
-│   └── tests/
-│
-├── mcp_server/             # Streamable-HTTP MCP endpoint (/mcp), tools, prompts
-├── templates/              # Global: auth pages, error.html, partials (analytics, legal footer)
-├── static/                 # Logo, landing screenshots
-├── Dockerfile              # Multi-stage build, non-root user, resume fonts
-├── entrypoint.sh           # migrate → collectstatic → gunicorn (prod and local)
-└── docker-compose.yml      # Local: web + db
+├── .claude/                 # CLAUDE.md, HANDOFF.md, integrations/*.md, product/*.md
+├── .claude-plugin/          # marketplace.json (Claude Code plugin marketplace "resustack")
+├── plugins/resustack/       # The plugin: .claude-plugin/plugin.json, .mcp.json, skills/*/SKILL.md
+├── core/                    # settings, root URLs, auth/profile/error views, net.py (IP hash, rate limit)
+├── oauth/                   # OAuth 2.1 authorization server for MCP clients
+├── mcp_server/              # /mcp and /mcp/public: protocol, registry, tools, prompts, ui_resources (MCP Apps)
+├── resume/
+│   ├── models.py            # Resume, PreviewLink, Feedback, UserProfile
+│   ├── views.py             # landing, docs, dashboard, detail, appearance, download, delete, /p/<token>/
+│   ├── resume_templates.py  # The 14-design catalogue
+│   ├── services/            # pdf_service, resume_content (schema/normalize), preview_links, download_links
+│   └── templates/           # index, docs/, resume/ (dashboard, detail, public_preview, picker), legal, PDF layouts
+├── templates/               # base_app.html, auth pages, error.html, partials
+├── Dockerfile · entrypoint.sh · docker-compose.yml
 ```
 
----
-
-## Architecture Overview
-
-**Monolithic Django MVC.** No microservices, no task queues (yet). Everything runs synchronously in a single Gunicorn process.
-
-### Layers
+## How it works
 
 ```
-Browser (HTMX/JS)
-      │
-      ▼
-Django Views (resume/views.py)          ← HTTP request handling, form validation
-      │
-      ├── Forms / FormSets              ← Input validation layer
-      │         (resume/forms.py)
-      │
-      ├── Services                      ← Business logic (PDF generation)
-      │         (resume/services/)
-      │
-      ├── OpenAI Engine                 ← External AI calls (isolated module)
-      │         (resume/openai_engine.py)
-      │
-      └── ORM (Resume model)            ← Data access (resume/models.py)
-                  │
-                  ▼
-            PostgreSQL
+User's agent (Claude Code, opencode, Cursor, Claude…) + ResuStack skills
+        │  writes JSON in the content schema
+        ▼
+/mcp (OAuth / token)  or  /mcp/public (no account)
+        │
+mcp_server.tools ──► Resume (JSONField) ──► resume_templates + WeasyPrint
+        │
+        └─► links: preview / share (/p/<token>/), one-time PDF (/d/<token>/)
+
+Website: list · detail (preview + design picker) · download · delete · profile (connected apps, token)
 ```
 
-**Key design choice:** Resume content is a single `JSONField`, not normalized tables. This makes AI parsing output easier to store and reduces migration churn.
+**Rules of the shape:**
+- **No AI calls from the server, ever.** A feature that needs judgment or writing becomes a skill (`plugins/resustack/skills/`), with the server providing storage, rendering or links.
+- **No server-side version history.** Agents keep `.resustack/history/<id>/<timestamp>.json` locally (the `resustack` skill and MCP instructions say so).
+- **Rename, edit, translate, tailor: MCP only.** The website never edits wording.
+- Deleting is allowed on both the website and MCP (`delete_resume`, the only `destructiveHint` tool).
 
 ---
 
 ## Code Conventions
 
-### Naming
+- Python `snake_case`; constants `UPPER_SNAKE_CASE`; classes `PascalCase`; URL names `snake_case` under `app_name='resume'`.
+- One concern per module. New services in `resume/services/<name>.py`. Auth/profile views in `core/views.py`.
+- **IDOR:** always `Resume.objects.get(pk=pk, user=request.user)` (`views._owned`, `tools._owned`). Never by pk alone.
+- **Logs, Sentry and analytics never carry user content** (resume text, postings, emails). Log ids, lengths, error types.
+- Mutations: `@login_required` + `@require_http_methods(["POST"])`.
 
-- **Python:** `snake_case` for functions, variables, and file names.
-- **Constants / Settings keys:** `UPPER_SNAKE_CASE` (e.g., `TEMPLATE_SELECTOR_HTML_MAP`).
-- **Class names:** `PascalCase` (e.g., `ResumeFormView`, `ResumePdfService`).
-- **URL names:** `snake_case` under `app_name='resume'` namespace (e.g., `resume:dashboard`).
-- **Template names:** `snake_case.html` (e.g., `faangpath_simple_template_pdf.html`).
+## MCP server (`mcp_server/`) — details in `integrations/mcp.md`
 
-### File Organization
+- Register tools with `@tool(...)` in `tools.py`; flags `public=` (served on `/mcp/public` with `user=None`), `destructive=`, `read_only=`, `meta=` (MCP Apps `_meta`).
+- A handler returns `(text, data)`; raise `ToolError` for anything the calling model can fix.
+- Every account tool goes through `_owned(user, id)`. Public tools must work with `user=None` and store nothing but a `PreviewLink`.
+- Tool descriptions are read by models: say what the tool does, what to do first, and what not to do.
+- Adding/removing a tool: the landing page, `/docs/mcp/` and `/llms.txt` update themselves from the registry; update the skills if the workflow changes.
+- `server.json` `version` == `protocol.SERVER_INFO["version"]`; republish to the MCP Registry after changing it.
 
-- One concern per file/module.
-- All OpenAI calls → `resume/openai_engine.py` (never scatter API calls across views).
-- All TypeSafe (Jev) calls → `resume/typesafe_engine.ask()`.
-- All PDF logic → `resume/services/pdf_service.py`.
-- Auth views → `core/views.py` (keep `resume/views.py` resume-focused).
-- New services go in `resume/services/<service_name>.py`.
+## OAuth (`oauth/`)
 
----
+Public clients, PKCE S256, DCR, rotating refresh tokens, hashes only. Never redirect before the redirect URI is validated. `/mcp` answers 401 with `WWW-Authenticate: Bearer resource_metadata=…`. Profile → Connected apps revokes per client.
 
-## Design Patterns Used
+## Preview links (`resume/services/preview_links.py`)
 
-### 1. Service Object Pattern (PDF)
+One model, three kinds (`share`, `preview`, `anonymous`). Limits are constants in that module; change them there and in `/docs/mcp/` (Limits section). `/p/<token>/` pages are `noindex`, `no-referrer`, frameable; the bare design view sends CORS `*` for the MCP Apps view.
 
-Business logic is extracted from views into a service class. The view only orchestrates.
+## Templates (designs)
 
-```python
-# In pdf_service.py
-class ResumePdfService:
-    def generate_resume_pdf(self, resume_data, template_selector, request) -> bytes:
-        template_html_name = settings.TEMPLATE_SELECTOR_HTML_MAP.get(template_selector)
-        pdf_bytes = self.pdf_converter.convert_template_to_pdf(...)
-        return pdf_bytes
+**Available templates:** fourteen, in `resume/resume_templates.py` — the single catalogue the PDF service, the website picker, the landing page and the MCP `list_templates` tool read. A design is a *layout* plus a *token* dict. Adding one is normally a new `TEMPLATES` entry.
 
-# In views.py — view delegates to service
-resume_pdf_service = ResumePdfService()
-pdf_bytes = resume_pdf_service.generate_resume_pdf(context, template_selector, request)
-```
-
-### 2. Helper / Utility Functions
-
-Small, reusable functions used across views live at module level (not in classes).
-
-```python
-def clean_data_for_json(data):
-    """Recursively converts date/datetime objects to strings for JSON serialization."""
-    if isinstance(data, dict):
-        return {k: clean_data_for_json(v) for k, v in data.items()}
-    ...
-```
-
-### 3. HTMX for Partial Updates (AI Enhance)
-
-AI enhancement buttons POST to dedicated views and return raw HTML (a `<textarea>` fragment). HTMX swaps it in-place — no full page reload.
-
-```python
-@login_required
-@require_http_methods(["POST"])
-def enhance_experience(request):
-    return enhance_field(
-        request, prefix="experience", field="description",
-        enhance_function=enhance_resume_experience,
-    )
-# Returns: HttpResponse(<textarea ...>enhanced text</textarea>)
-```
-
-### 7. Split-Pane Form Editor Layout
-
-`resume_form.html` uses a two-pane layout on desktop (`lg+`):
-
-- **Left pane (60%):** Resume form (`w-full lg:w-3/5`)
-- **Right pane (40%):** Live preview sidebar (`hidden lg:flex w-full lg:w-2/5`) — desktop only
-- **Mobile:** Single column + floating "Preview" FAB (`lg:hidden fixed bottom-24 right-6`)
-
-**Live Preview (Vanilla JS — not HTMX):**
-- Debounce: 700ms after last `input`/`change` event
-- `AbortController` cancels in-flight requests on new keystrokes
-- Renders to `<iframe id="preview-iframe">` in the right sidebar
-- `htmx:afterSwap` event also triggers preview (e.g., after AI enhance)
-- Silent on 400 errors (validation failures leave preview unchanged)
-
-**Mobile Preview Modal:**
-- Triggered by FAB button (`triggerMobilePreview()` JS function)
-- Renders to `<iframe id="preview-iframe-modal">` (separate from desktop iframe)
-- Uses the same `preview_resume_form` endpoint
-
-**Template Selector:**
-- Moved to the right pane as a **collapsible accordion** (hidden by default)
-- `toggleTemplateSection()` toggles visibility + chevron rotation
-- Only visible on desktop (inside the `lg:flex` aside)
-
-**Important ID conventions:**
-- `preview-iframe` — desktop sidebar iframe
-- `preview-iframe-modal` — modal iframe (mobile + legacy)
-- `preview-modal` — the modal overlay container
-- `selected-template` — hidden input holding the active template key (sent as `template` POST param)
-
-### 4. Template Map Pattern
-
-New templates are added via a settings dict, not hardcoded in views.
-
-```python
-# settings.py
-TEMPLATE_SELECTOR_HTML_MAP = {
-    'faangpath-simple': 'faangpath_simple_template_pdf.html',
-    'modern-sidebar': 'modern_sidebar_template_pdf.html',
-}
-
-# Usage in service
-template_html_name = settings.TEMPLATE_SELECTOR_HTML_MAP.get(template_selector)
-if not template_html_name:
-    raise PdfGenerationError(f"Invalid template selector: {template_selector}")
-```
-
-**Available templates:** fourteen, defined in `resume/resume_templates.py` — the single catalogue the PDF service, the editor's picker and the MCP `list_templates` tool all read. A design is a *layout* plus a *token* dict (type, colour, density, section-header treatment, date placement). Adding one is normally a new entry in `TEMPLATES`, not a new HTML file.
-
-Layouts (`resume/templates/resume_templates/layout_*.html`): `single`, `banner`, `gutter` (headings in a left gutter, one reading order), `grid` (compact grid header, skills grid) — all flow layouts — and `sidebar`, `rail` (two-column; `ResumeTemplate.side_column` is true).
-
-Keys: `faangpath-simple` (default), `compact-ats`, `engineering-classic`, `ivy-serif`, `executive-serif`, `timeline-rail`, `dev-mono`, `centered-editorial`, `label-gutter`, `header-grid`, `accent-banner`, `modern-sidebar`, `split-column`, `right-rail`.
-
-**Optional "what I'm working on" section** (`focus_areas`): stored as `{"include": bool, "items": [str]}` in `Resume.content`, normalized by `resume_content.normalize_focus_areas`. The lines are kept even when `include` is false, so turning the section off never loses them. `build_context` passes an empty `focus_areas` list when it is off, so no template knows about the flag. Position is fixed: above Education (above Experience on sidebar layouts, where Education sits in the aside). Toggled by a checkbox in the editor's Details pane and in the agentic Template pane.
+Layouts (`resume/templates/resume_templates/layout_*.html`): `single`, `banner`, `gutter`, `grid` (flow) and `sidebar`, `rail` (two-column; `ResumeTemplate.side_column` is true).
 
 Rules when touching templates:
 - `settings.TEMPLATE_SELECTOR_HTML_MAP` is **derived** from the catalogue; never edit it by hand.
-- `AgentService._template_key()` resolves what a user typed in chat (key, alias or display name) — add shorthands there, not another map.
-- Panes hidden with the `hidden` attribute need `[hidden] { display: none !important; }` on the page: Tailwind's `flex` on the same element otherwise wins.
-- **Two-column designs print differently from how they preview.** On screen the body is a flex row that the preview runtime cuts into sheets. WeasyPrint cannot split a flex container across pages (a tall body was pushed whole to page two, leaving page one blank), so under `@media print` the main column is a plain block that flows, the side column is `position: absolute` on page one, and the coloured band is a `linear-gradient` on `@page` (with `.pdf-container` transparent so it shows). A right rail must come *before* the main column in the markup — WeasyPrint places an absolute box on the page where it would otherwise have fallen — and `row-reverse` puts it back on the right on screen. Verify print changes with a real multi-page render, not only the browser preview.
-- Two layouts marked `side_column` are exempt from main-flow ordering rules (e.g. focus areas above Education), because their Education sits in the side column.
-
-### Public landing page (`resume/templates/index.html`)
-
-- The template showcase is rendered from `resume_templates.catalog()` and the "Use from Claude" tool chips from the MCP registry, both passed by `landing_page`. Never hardcode design names, counts or tool names there.
-- Only claims the product backs up: no company logos, model names, scores or user counts. `resume/tests/test_landing.py` fails on the phrases the old page used and on `href="#"` dead links.
-- Screenshots live in `static/screenshots/` (landing) and `screenshots/` (README) as the same files.
-
-### Privacy policy and MCP Registry listing
-
-- `resume/templates/privacy.html` (`/privacy/`) and its Turkish KVKK version `privacy_tr.html` (`/gizlilik/`) state what is collected and **every processor that receives user data** — keep the two in step. When a data flow changes — a new AI call, a new third-party script or CDN, a new provider, a new stored field — update the policy in the same change; `resume/tests/test_privacy_and_registry.py` checks the named processors.
-- **Logs hold technical information, never user content.** Do not log AI prompts or responses, resume content, chat messages, job descriptions or email addresses — log ids, lengths and error types instead. The privacy policy states this, so a log line with content makes it untrue.
-- The signup page links to both policies (KVKK expects the notice where data is collected) and requires explicit consent to transfers abroad (`SignupForm.privacy_consent`). Consent is recorded on `UserProfile.privacy_consent_at` / `privacy_consent_version`; bump `settings.PRIVACY_POLICY_VERSION` together with the policies' "Last updated" date. Accounts created before 2026-09-13 have no consent record.
-- Account deletion (`core.views.delete_account`, POST with password) relies on `on_delete=CASCADE` from `User`; feedback is `SET_NULL`. Adding a model with user data means deciding its `on_delete` and updating both policies and `resume/tests/test_account_deletion.py`.
-- `server.json` (repo root) is the listing for the official MCP Registry as `com.resustackapp/resustack`. Keep `version` equal to `SERVER_INFO["version"]` and `description` within 100 characters.
-- `/.well-known/mcp-registry-auth` serves `settings.MCP_REGISTRY_AUTH` (a public-key proof record from the environment) and refuses anything not starting with `v=MCPv1;`. The private key is never committed (`key.pem` is ignored).
-
-### Sign in with Google and email verification
-
-- **django-allauth is used only for Google.** ResuStack's own `login`, `SignupView` and password views keep their paths; `include("allauth.urls")` is the last entry in `core/urls.py` so ours answer first. Two authentication backends are configured, so any `login(request, user)` call must pass `backend=`.
-- **No matching on email.** `SOCIALACCOUNT_EMAIL_AUTHENTICATION` and `..._AUTO_CONNECT` stay `False`: local addresses were never verified, so matching on them enables account takeover. Google is linked to an existing account only from the Profile page (`process="connect"`). `SOCIALACCOUNT_AUTO_SIGNUP = False` forces `core.forms.GoogleSignupForm`, which asks for the transfer consent and locks the email to Google's; `core.adapters.SocialAccountAdapter` refuses unverified Google emails.
-- **Soft email verification** (`core/email_verification.py`): email sign-ups get `UserProfile.email_verification_required = True` and a signed, expiring link. While it is set, every AI entry point refuses with `_ai_locked_message` (JSON 403; agent chat answers chat-shaped JSON, like the quota answer) — except the **first import** (`_email_unverified(request, allow_first_import=True)` when the account has no resume yet). A new AI entry point must check `_email_unverified(request)` first. Details: `integrations/google-auth.md`. Google and pre-existing accounts are never set.
-- The Google button renders only when `GOOGLE_LOGIN_ENABLED` (both credentials set); tests that render it must configure `SOCIALACCOUNT_PROVIDERS["google"]["APP"]`. Without credentials, `core.middleware.GoogleLoginAvailabilityMiddleware` answers 404 for `/accounts/google/...` — allauth otherwise raises `SocialApp.DoesNotExist`, a 500.
-- **One host.** `core.middleware.CanonicalHostMiddleware` redirects `www.` to the bare domain (301, 308 for non-GET). Absolute URLs follow the request host, so a sign-in started on www sent Google an unregistered callback (`redirect_uri_mismatch`). The only registered redirect URI is `https://resustackapp.com/accounts/google/login/callback/`.
-- allauth pages we keep are restyled in `templates/socialaccount/` on `_frame.html` (sign-up step, continue page, connections). Failed or cancelled Google sign-ins never show allauth's error page: `SocialAccountAdapter.on_authentication_error` redirects to login (or profile when signed in) with a message.
-- Account email settings (`EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USE_TLS`, `EMAIL_USE_SSL`) come from the environment with Gmail defaults. Production must have real credentials: email verification locks AI features until the link arrives.
-- Every render path goes through `resume_templates.design_context(key, context)` so the tokens reach the template. A template rendered without it has no styling.
-- Only fonts installed in the image may be named (see the font packages in `Dockerfile`). A missing family falls back silently and the design stops matching its preview.
-- `_preview_runtime.html` paginates the screen preview using `data-` attributes (`data-paginate`, `data-column`, `data-header`, `data-section`, `data-item`), not class names. New layouts must mark themselves up the same way.
+- Every render path goes through `resume_templates.design_context(key, context, language)` inside `resume_templates.rendering_language(language)`.
+- **Two-column designs print differently from how they preview.** WeasyPrint cannot split a flex container across pages, so under `@media print` the main column is a plain block, the side column is `position: absolute` on page one, and the coloured band is a `linear-gradient` on `@page`. A right rail must come *before* the main column in the markup. Verify print changes with a real multi-page render.
+- Only fonts installed in the image may be named (see `Dockerfile`).
+- `_preview_runtime.html` paginates the screen preview using `data-` attributes (`data-paginate`, `data-column`, `data-header`, `data-section`, `data-item`).
 - Token values are interpolated into CSS inside `{% autoescape off %}`; they come from the catalogue, never from user content.
-- **Words a template prints itself** (section headings, "Present", the degree joiner) come from `resume_templates.SECTION_LABELS[language]` via `{{ labels.* }}` — never hardcode English in a partial. `language` is the language the resume is *written* in (`Resume.language`), not the interface language; the editor posts it as the hidden `resume_language` field because its preview works on unsaved data. Render inside `resume_templates.rendering_language(language)` so Django's `date` filter prints month names in that language ("Ağu 2022"). Labels are autoescaped like any variable, so tests must compare against `escape(...)` for text with apostrophes or ampersands.
+- **Words a template prints itself** come from `resume_templates.SECTION_LABELS[language]` via `{{ labels.* }}`. `language` is the language the resume is *written* in (`Resume.language`).
+- `focus_areas` (`{"include", "items"}`) prints above Education (above Experience on side-column layouts); `build_context` passes an empty list when off.
+- Pages that hide panes with `hidden` keep `[hidden] { display: none !important; }` (in `base_app.html`).
 
-**Template persistence:** Each `Resume` has a `template_selector` CharField (default `'faangpath-simple'`). The chosen template is:
-- Sent via hidden input `<input name="template" id="selected-template">` in the form — the pickers write to it, it posts
-- Saved to `resume.template_selector` on every save
-- Loaded back into the picker via the `selected` context variable
-- Used by `preview_resume_form`, `ResumeFormView.post` (PDF export), and `download_resume_pdf`
+## Content schema
 
-**Template selector UI behavior** (`resume/templates/resume/_template_picker.html`):
-- Data-driven from the catalogue; included once per page with a `group` prefix for ids (`editor` in the form, `agent` in the agentic dashboard)
-- **Standard mode:** the left pane is a two-tab switch — Details (the form) and Template (the picker); the right pane is only the preview. Both panes stay mounted: the form still posts while the picker shows.
-- **Agentic mode:** the chat panel has the same switch (Chat / Template). Selecting a template POSTs to `resume:set_resume_appearance` for the active resume and refreshes the preview iframe; with no active resume the picker is disabled.
-- Cards use `auto-fill, minmax(8.5rem, 1fr)` — a fixed column count made cards viewport-tall on wide screens
-- Native radios carry the state: keyboard arrows move between cards, and selection is a CSS sibling rule, not JS class juggling
-- `applyTemplate()` writes the hidden input, mirrors the other picker and calls `schedulePreviewUpdate()`
-- Filter chips narrow the grid by family; thumbnails are drawn from each design's own tokens (`_template_thumb.html`)
+`resume_content.CONTENT_SCHEMA` is the one schema: published in every write tool's `inputSchema` and described for agents in `plugins/resustack/skills/resustack/references/content-schema.md`. Keep the two in step. `normalize()` drops unknown keys and coerces types; `build_context()` feeds the templates.
 
-### 6. Quota Check Pattern (Subscription Tiers)
+## Landing page and docs
 
-Free users face monthly quotas; Pro users are unlimited. Check quota **before any DB writes**.
+- `index.html` shows designs from `resume_templates.catalog()` and tools from the MCP registry. Never hardcode design names, counts or tool names.
+- Only claims the product backs up. `resume/tests/test_landing.py` checks it (no `href="#"`, says "runs no AI").
+- `/docs/mcp/` and `/llms.txt` are generated from the registry too.
 
-**Two response modes:**
-```python
-# For non-AJAX (form submissions, direct redirects)
-@login_required
-def duplicate_resume(request, pk):
-    profile = request.user.profile
-    if not profile.can_create_resume():
-        track(request.user, "quota_reached", allowance="resumes")
-        messages.error(request, "Resume limit reached...")
-        return redirect("resume:dashboard")  # Redirect if quota fails
-    resume = Resume.objects.create(...)
+## Privacy policy
 
-# For AJAX (fetch requests)
-def post(self, request):
-    if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
-        if not profile.can_download():
-            return JsonResponse({"error": "Limit reached"}, status=403)  # JSON for AJAX
-```
+- `privacy.html` (`/privacy/`) and `privacy_tr.html` (`/gizlilik/`, KVKK) list **every processor that receives user data** — keep them in step. A new data flow updates both in the same change; `test_privacy_and_registry.py` checks the processor list (Hetzner, Cloudflare, Google, Sentry, PostHog, cdn.tailwindcss.com) and that removed ones stay out.
+- Consent at signup (`SignupForm.privacy_consent`, `GoogleSignupForm`) is recorded on `UserProfile.privacy_consent_at/_version`; bump `settings.PRIVACY_POLICY_VERSION` with the policies' "Last updated" date.
+- Account deletion cascades from `User` (resumes, links, OAuth tokens, API token); feedback is `SET_NULL`. A new model with user data decides its `on_delete` and updates both policies and `test_account_deletion.py`.
 
-**Key points:**
-- Check quota **at the start, before any DB operations**.
-- **Order matters:** Check quota → validate → save data → increment counter.
-- For quota failures: **AJAX** → return `JsonResponse(status=403)`, **non-AJAX** → redirect with message.
-- Increment counter **after success** (don't count failed attempts).
-- Pro users bypass all checks via `profile.is_pro()`.
-- Quotas reset monthly via `reset_if_new_month()` in `UserProfile` model.
-- Every refusal records `track(user, "quota_reached", allowance=...)` — that event is the monetisation funnel. `_ai_credits_message()` does it for AI actions.
+## Sign in with Google
 
----
+- allauth is used only for Google; our own login/signup/password views keep their paths; `include("allauth.urls")` is last in `core/urls.py`. Any `login(request, user)` passes `backend=`.
+- **No matching on email** (`SOCIALACCOUNT_EMAIL_AUTHENTICATION` / `_AUTO_CONNECT` stay `False`); Google is linked only from the Profile page. Unverified Google emails are refused.
+- One host: `CanonicalHostMiddleware` redirects `www.`; the only registered Google redirect URI is `https://resustackapp.com/accounts/google/login/callback/`.
+- Details: `integrations/google-auth.md`.
 
-## Error Handling
+## Status codes
 
-### Custom Exceptions
+400 bad request · 401 MCP without a valid token (with `WWW-Authenticate`) · 403 not allowed · 404 not yours / expired link · 405 wrong method · 410 spent PDF link · 429 rate limited · 503 renderer down (`report_degraded("pdf_render_failed")`) · 500 only for real bugs.
 
-```python
-# resume/services/pdf_service.py
-class PdfGenerationError(Exception):
-    """Raised when WeasyPrint fails. Caught in the view layer."""
-    pass
-```
+## Testing
 
-### View-Level Error Pattern
+- `django.test.TestCase`; tests in `resume/tests/`, `mcp_server/tests/`, `oauth/tests/`.
+- Run: `docker compose exec web python manage.py test resume core mcp_server oauth --parallel 4` (~280 tests, ~30 s).
+- Mock WeasyPrint where a real render is not the point; PostHog is blanked under tests.
+- New features include tests; a refusal asserts its status code.
 
-Catch service/ORM exceptions, emit Django messages, redirect or re-render.
+## Running
 
-```python
-try:
-    resume = Resume.objects.get(pk=pk, user=request.user)
-except Resume.DoesNotExist:
-    messages.error(request, "Resume not found.")
-    return redirect("resume:dashboard")
-```
+Run the project with docker: `docker compose up -d --build`. Migrations: `docker compose exec web python manage.py migrate`. Try the plugin against a local server: `RESUSTACK_MCP_URL=http://localhost:8000/mcp claude --plugin-dir plugins/resustack`.
 
-### OpenAI Error Handling
-
-`send_openai_message()` catches all OpenAI exceptions and **returns an error string** (never raises). Callers check for the `"OpenAI API"` / `"Error:"` prefix, answer **503 with a plain sentence** (never the provider's message), and call `report_degraded(...)`. Never write an error string into user content.
-
-### Status codes and reporting
-
-400 wrong request (bad JSON body is always 400 — use `_json_body(request)`) · 403 quota (`quota_exceeded: true`) or unverified email · 404 not yours · 422 unusable file · 502 unreadable AI answer · 503 a dependency is down (`_service_error_status(exc)`) · 500 only for real bugs. Error pages and the JSON shape for scripts live in `core/views.py`; the full table is in `integrations/sentry.md`.
-
----
-
-## Database & Data Access
-
-### Resume Content Schema (JSONField)
-
-The `Resume.content` field stores the full resume as structured JSON:
-
-```json
-{
-  "language": "English",
-  "user_info": {
-    "full_name": "Jane Doe",
-    "email": "jane@example.com",
-    "phone": "+1 555 000 0000",
-    "github": "https://github.com/janedoe",
-    "linkedin": "https://linkedin.com/in/janedoe",
-    "skills": ["Django", "Python", "Docker"]
-  },
-  "experience": [
-    {
-      "title": "Software Engineer",
-      "company": "Acme Corp",
-      "start_date": "2022-03",
-      "end_date": null,
-      "current_role": true,
-      "description": ["Developed X using Y", "Led Z initiative"]
-    }
-  ],
-  "education": [
-    { "school": "MIT", "degree": "Bachelor", "field_of_study": "CS", "start_year": 2018, "end_year": 2022 }
-  ],
-  "projects_and_publications": [
-    { "name": "My Tool", "description": "Built a tool...", "link": "https://github.com/..." }
-  ]
-}
-```
-
-### ORM Patterns
-
-- **Always filter by user:** `Resume.objects.get(pk=pk, user=request.user)` (prevents IDOR).
-- **No raw SQL.** Use Django ORM for all queries.
-- **Use `.copy()` for JSON duplication:** `content=original_resume.content.copy()`.
-
-### UserProfile Model (Subscription Tiers)
-
-OneToOneField to User, auto-created via post_save signal. Stores tier, `premium_until` (bought period) and monthly counters.
-
-```python
-profile = request.user.profile
-profile.is_pro()              # tier == "pro" (staff grant) or premium_until in the future
-profile.has_ai_credit()       # = can_import = can_enhance = can_send_agent_message
-profile.usage()               # {"is_pro", "allowances": {ai_credits, downloads, resumes, job_copies}}
-profile.reset_if_new_month()  # Auto-resets monthly counters
-```
-
-**`settings.FREE_TIER_LIMITS`** — four numbers, shown the same everywhere via `usage()`:
-- `ai_credits`: 30 / month — shared by PDF import (`import_count`), AI enhance and improvement drafts (`enhance_count`) and chat messages (`agent_message_count`). Each action keeps its own counter; the check is on the sum.
-- `download_count`: 5 / month — editor export, dashboard download, signed links.
-- `resume_count`: 3 base resumes in total — language versions and job copies do not count. **Not checked for blank resumes from the editor.**
-- `job_branch_count`: 3 job copies in total.
-
----
-
-## Testing Strategy
-
-- **Framework:** `django.test.TestCase`; tests in `resume/tests/`, `mcp_server/tests/`.
-- **Run:** `docker compose exec web python manage.py test resume core mcp_server --parallel 4` (~600 tests, ~30 s).
-- **Mock external calls:** WeasyPrint, OpenAI, Jev, Paddle, PostHog. `TYPESAFE_API_KEY` and `POSTHOG_API_KEY` are blanked under `manage.py test`; Sentry only starts from `wsgi.py`.
-- New features include tests; a user-facing failure path asserts its status code and that it was reported.
-
----
-
-## Common Operations
-
-### Adding a New View
-
-1. Write the view function/class in `resume/views.py`.
-2. Add `@login_required` if authentication is required.
-3. Add `@require_http_methods(["POST"])` for mutation endpoints.
-4. Register the URL in `resume/urls.py`.
-5. Use `messages.success/error(request, "...")` for user feedback.
-
-### Adding a New AI Enhancement
-
-1. Add a new function to `resume/openai_engine.py` following the `send_openai_message()` pattern.
-2. Create a view in `resume/views.py` calling `enhance_field()` with your new function.
-3. Wire up the HTMX button in the template to POST to the new URL.
-
-### Adding a New Resume Template
-
-1. Add a `ResumeTemplate(...)` entry to `TEMPLATES` in `resume/resume_templates.py`: key, name, one-line description (a model reads it over MCP), an existing `layout`, a `family`, and the tokens that differ from `BASE_TOKENS`.
-2. That is usually all: the settings map, the picker card, the thumbnail and `list_templates` all derive from it.
-3. Only write a new `layout_*.html` when the structure itself is new. Mark it up with the `data-` attributes the preview runtime looks for.
-4. Include the `scaleToFit()` script inside the template (already in `faangpath_simple_template_pdf.html` as reference). This script detects when the template is rendered inside an `<iframe>` (live preview context vs. PDF generation) and applies `body.style.zoom` to fit the container width. Without it, the A4 preview overflows the sidebar.
-5. Use `@media print, screen { }` for styles that must match between preview and PDF (e.g., font sizes, spacing). This ensures page breaks align correctly in the live preview. Pure PDF-only styles (e.g., `@page` rules) go in `@media print { }` alone.
-
-### Adding Quota Checks to New Features
-
-**Order (critical for correctness):**
-1. Check quota **before form validation** (or early in POST)
-2. Validate forms/input
-3. Check quota again for dependent operations (e.g., export_format-specific limits)
-4. Perform DB writes (create/update/delete)
-5. Increment counter **after success**
-
-**Response handling:**
-- **AJAX requests** (headers contain `X-Requested-With: XMLHttpRequest`): return `JsonResponse({"error": "..."}, status=403)`
-- **Form submissions**: return `redirect()` with `messages.error()`
-
-Example: New feature that costs quota.
-```python
-@login_required
-def new_feature(request):
-    # 1. Check quota early
-    profile = request.user.profile
-    if not profile.can_xyz():
-        if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
-            return JsonResponse({"error": "Monthly limit reached"}, status=403)
-        messages.error(request, "Monthly limit reached.")
-        return redirect('resume:dashboard')
-
-    # 2. Validate input
-    form = MyForm(request.POST)
-    if not form.is_valid():
-        # ... re-render form
-
-    # 3. DB writes
-    MyModel.objects.create(...)
-
-    # 4. Increment counter
-    profile.xyz_count += 1
-    profile.save()
-```
-
-**Special cases:**
-- Pro users: No quota checks needed (all `can_xyz()` methods bypass checks for `tier='pro'`)
-- Non-DB operations (preview/review): No quota check required
-- Expensive operations (AI calls): Check quota before, not after (don't waste tokens on users over limit)
-
----
-
-## Performance Considerations
-
-- **OpenAI calls are synchronous** and can take 5–30s. Upload and enhance endpoints may timeout under load. Future fix: move to Celery + Redis background workers.
-- **No caching yet.** Identical AI requests hit the API every time. Future fix: cache by input hash.
-- **No N+1 risk** currently — only one model and queries are simple filters. Quota checks use `request.user.profile` (OneToOne field, no extra queries). User count checks use `user.resumes.count()` (indexed, fast).
-- **PDF generation** is CPU/memory intensive. WeasyPrint runs in-process. Keep an eye on memory under concurrent load.
-- **File uploads** are validated: PDF only, max 5MB, minimum text length guard before calling OpenAI.
-- **Quota checks are per-request, not per-action-batch** — each view independently checks and increments. Loading states on buttons prevent user-driven request spam.
-
----
-
-## Security Notes
-
-- **IDOR prevention:** Always filter ORM queries by `user=request.user`. Never `Resume.objects.get(pk=pk)` alone.
-- **File upload:** PDF only, 5MB max, validated before OpenAI call.
-- **Preview endpoint auth:** `preview_resume_form` requires `@login_required` — unauthenticated users get a redirect to login, not an HTML preview.
-- **CSRF:** Django middleware enforces it. `@csrf_exempt` is not used except where HTMX handles it via header.
-- **Environment secrets:** `SECRET_KEY`, `OPENAI_API_KEY`, DB creds via `.env` (python-dotenv). Never hardcode.
-- **Production HTTPS:** Enforced via `SECURE_SSL_REDIRECT = True` and `SECURE_PROXY_SSL_HEADER` when `DEBUG=False`.
-- **URL normalization:** `_normalize_url()` in `forms.py` prepends `https://` to bare URLs.
-
----
-
-## External Integrations
-
-### OpenAI, TypeSafe, Google, email, MCP, Paddle, Sentry, PostHog
-
-Each has its own file in `.claude/integrations/` with the code locations, env vars, rules and setup steps — read it before touching that integration. The rules most often needed:
-
-- OpenAI writes text; Jev (`typesafe_engine.ask`, never raises, returns `None` when down) makes typed judgments and every number shown to the user. Model pinned in `TYPESAFE_MODEL`; `jev_eval` before bumping it.
-- Logs, Sentry events and analytics never carry user content.
-- A new processor of user data updates both privacy policies, the consent text and `PRIVACY_POLICY_VERSION`.
-
-### Import check (`resume/services/import_check.py`)
-
-- Both PDF and LinkedIn imports go through `views._save_import` → `import_check.run(extracted, source_text)` before anything is stored.
-- **Shape:** `resume_content.conform` holds content to `resume_content.CONTENT_SCHEMA` (the same schema MCP publishes — `mcp_server.tools.CONTENT_SCHEMA` is an alias). Unknown keys are dropped and reported by *name* in `import_review["dropped"]`; wrong types are coerced.
-- **Evidence:** contact details (email, phone, URLs) are checked verbatim by code; everything else is one Jev `Noul` per value ("does the document support this?"). Below `SUPPORT_THRESHOLD` a value is flagged, never removed. A wrong contact value is replaced only when Jev picks the right one from regex candidates in the text (`status: "corrected"`).
-- Stored on `Resume.import_review`; the editor shows `open_flags()` — a flag disappears once its value is edited, so there is no resolved state to maintain. `dismiss_import_review` clears it.
-- Flag paths are `experience[0].description[2]`-style and map to editor input ids via `_field_id` (`id_experience-0-description`). A new editor field for an imported value needs a mapping there.
-- Threshold chosen with `manage.py jev_eval import` (`resume/evals/import_cases.py`); add a case there when a false flag or a miss is reported.
-
-### Agent tool-call guardrail (`resume/services/agent_guard.py`)
-
-- In `agent_loop._run_events`, every call to a tool in `GUARDED_TOOLS` (anything that writes or spends quota) is judged by Jev before it runs: did the user ask for it, do the arguments match, which resume do they mean. One request, ~0.3s.
-- Verdicts: **block** → the tool does not run; the model gets a `guardrail_blocked` tool result and asks the user. **warn** → a destructive tool asks for approval *even when the user turned confirmations off*, and the card shows a warning. **allow** → as before.
-- The approval card now names the target resume (`copy.target`, "Name (language)" — language versions share a title).
-- Fail-open: Jev unavailable → allow. An approved (parked) call is not re-checked.
-- A new tool that writes or spends quota belongs in `GUARDED_TOOLS`. Thresholds come from `manage.py jev_eval guard` (`resume/evals/guard_cases.py`) — add the conversation there when a wrong block or a miss is reported.
-
-### Job posting evaluation (`resume/services/evaluation_service.py`)
-
-Scope, on purpose: evaluate a resume against a posting, show strengths and gaps, and improve the resume. No application tracking (statuses, dates) — that is what job sites do.
-
-- **JobPosting** — text, title, company and `requirements`, parsed **once** when added (`job_match.parse_posting`) and never again; the same posting pasted again (any whitespace) is the same record (`fingerprint`, unique per user). Title/company/labels come from one OpenAI call at add time.
-- **Evaluation** — one measurement of a resume's content against a posting (`job_match.measure`): score + rows `{id, level, status, evidence, evidence_at}`. Cached by `content_hash`; an edit makes it stale and the next `evaluate()` measures again. Last 10 kept per (resume, posting) so `changes()` can show "Kafka: partial → covered". `scorer` = Jev model + rubric tag; bump `RUBRIC` when weights or levels change.
-- **Job branch** — a `Resume` with `derived_kind="job"`, `derived_from=<base>`, `job_posting=<posting>`: a copy of the base kept for one posting. No resume slot; free plan keeps `job_branch_count` (3). One branch per (base, posting). Edits for a posting go to its branch, so one posting cannot move another's score.
-- **promote** — the base's content is *replaced* by the branch's (no merge); the base gets a `SOURCE_BRANCH` restore point. The branch stays.
-- `evidence_at` (`{section, entry, bullet}`) says where the closest evidence lives — improvements go there, often not the latest job.
-- No Jev → no posting and no evaluation (`EvaluationError`); a guessed score would break "same yardstick every time".
-- **Agentic UI:** the Application Score button, a pasted posting (Jev `looks_like_posting` → offer bar) and `evaluate_posting` all lead to one flow: add posting → card "branch (recommended) / base" → `evaluate_job_posting` → panel (`context-evaluation`) + context bar ("Main › Finly (dal) · İlan … · 62") + one chat line saved to history. These endpoints run no chat turn and cost no agent message. After `modify_resume` or a restore, `refreshEvaluation()` re-measures and writes what moved. The dashboard sends `active_posting_id`; the assistant's context carries `evaluation_service.context_summary` (rows with status and evidence location).
-- Skills listed only in the skills section, or claims like "I have knowledge of X", score "partial" by design: the rubric rewards work shown.
-- **Standard mode list:** a branch is not a card of its own. `evaluation_service.branches_by_base` groups them under the base they came from, with the latest score and a `stale` mark when the branch changed since. It matches on owner as well as `derived_from`, which crosses accounts.
-- **Over MCP:** `evaluate_posting` (resume_id, posting, target=branch|base) and `list_evaluations` return the same table and no prose; the calling model writes the advice. `target` is required so the client asks the person where to measure, and is ignored once the posting has a branch. There is no improve tool over MCP: a gap is filled in the guided flow, where each line is checked against what the person said.
-- A job branch cannot get a language version (`create_translated_copy` refuses it): `derived_from` is one level deep, so the copy would hang off the base and read as a language version of the main resume. Translate in place, or promote first.
-
-
-### Improving for a posting's gaps (`resume/services/improvement_service.py`)
-
-- **plan** — a partial requirement whose evidence is an experience bullet is rewritten *in that bullet* (`evidence_at`); everything else becomes a question "where did you do this, what did you do?" with Jev's suggested role (or "I did not do this"). Rewrites can take an optional note in the person's words.
-- **draft** — OpenAI writes only from the current bullet and the person's words; with nothing new it returns the bullet unchanged (dropped, punctuation-only changes too). Jev checks each line against its sources and flags one that says more (`unsupported` → unticked in the card). One draft = one AI enhancement (`enhance_count`). Rewrite targets are re-derived server-side from the evaluation, never taken from the client.
-- **apply** — accepted (optionally edited) lines are written in one step with an agent restore point, then re-measured; the draft token is single-use and refused if the content changed since.
-- Agentic UI: gap checkboxes → "Improve selected / all" → question card → review card (word diff, tick, edit) → apply → panel shows what moved. The assistant's `improve_for_posting` starts the same cards; it never writes those bullets through `modify_resume`.
-
-### Agent loop notes
-
-- **Buttons are not messages.** Agentic chips, empty-state buttons, card actions and template cards call `resume:agent_action` (`AGENT_DIRECT_ACTIONS`: list, limits, new blank resume, preview) or their own endpoints — no LLM turn, no AI credit. Only typed text goes to `agent_chat_stream`. A new button follows the same rule.
-- **PDF import streams.** `upload_cv` with `Accept: text/event-stream` answers SSE `progress {stage, progress}` frames read from the JSON the parser is writing (`IMPORT_STAGES`), then `done {…, http_status}`. Refusals stay plain JSON before the stream. Both screens use `static/js/import_progress.js`.
-- Entering agentic from the other mode adds `fresh=1` (chat history cleared); server notices render as bot messages (`FLASH_MESSAGES`).
-
-- **Paused turns:** when a destructive call stops for approval, the later tool calls of the same assistant turn are answered with `DEFERRED_RESULT` before parking. Every `tool_call_id` needs an answer or the resumed turn fails with OpenAI 400 ("tool_calls must be followed by tool messages").
-- **Superuser debug:** `_agent_context` sets `ctx["debug"] = []` for superusers; `agent_loop._trace` records model calls, guard verdicts (with Jev scores), tool errors and timings, and the done frame carries it to a collapsible block in their chat. Never logged server-side.
-- Agentic right panel: the revision history modal (`resume/_history_modal.html`, shared with the editor) opens from the active-resume bar or the preview header.
-
-### WeasyPrint (PDF Generation)
-
-- **No extra stylesheet.** Each layout carries its own `<style>` (`resume_templates/_styles.html`); `ResumePdfService` passes no CSS to WeasyPrint so the download matches the live preview of the same template. Fonts are always named explicitly — renderer defaults differ between WeasyPrint and the browser.
-- **Template → PDF flow:** Django `render_to_string()` → WeasyPrint HTML → PDF bytes → `HttpResponse`.
-- **No temp files.** PDF bytes are written directly to the HTTP response.
-
----
-
-## Known Issues & Workarounds
-
-| Issue | Workaround |
-|---|---|
-| OpenAI returns markdown-wrapped JSON (`\`\`\`json ... \`\`\``) | Strip code block markers in `upload_cv` view before `json.loads()` |
-| Multi-column PDFs produce garbled text | OpenAI prompt explicitly instructs reconstruction of reading order |
-| Education dates come as `"2020-05"` strings from AI | `extract_year()` helper in views splits on `-` and parses the year |
-| Experience descriptions may be `list` or `str` from AI | Normalize to `\n\n`.join(list) before populating formset |
-| WeasyPrint + pydyf version incompatibility | Pin `WeasyPrint>=62.0` and `pydyf>=0.11.0` in requirements.txt |
-
----
-
-## Decision Rationale
+## Decision rationale
 
 | Decision | Reason |
 |---|---|
-| `JSONField` for resume content | Flexible schema for AI output; avoids migrations for every resume section change |
-| `gpt-4o-mini` over `gpt-4o` | ~95% cost reduction, same quality for resume tasks |
-| WeasyPrint over LaTeX for PDF | LaTeX requires TeX Live (~500MB Docker image bloat); WeasyPrint is good enough for standard resumes |
-| HTMX for AI enhance buttons | Avoids full React/Vue complexity; Django server-rendered HTML fragments are sufficient |
-| TailwindCSS via CDN | Zero build step; acceptable for MVP scale; move to PostCSS build if bundle size becomes an issue |
-| No async/Celery (yet) | Accepted synchronous timeout risk for MVP; deferred to Phase 4 roadmap |
-| Template selector persisted per resume | Users can switch templates and have the choice saved; preview/export/download all respect it |
-| In-house quota system, payment by Paddle | Quota logic knows nothing about the provider; Paddle only grants `premium_until` through a signed webhook |
-| One AI-credit pool | Four limits a person can remember instead of six counters |
-| Paddle as merchant of record | Accepts an individual in Türkiye, handles VAT/KDV and invoices; see `integrations/payments.md` |
-| Per-view quota checks | Simple, explicit, no middleware magic. Each sensitive action independently validates before writing. |
-
----
-
-## Integration surface
-
-There is no REST API: it was removed in October 2026 (no client used it). Programmatic access is the MCP server only (`mcp_server/`, `integrations/mcp.md`), authenticated with `rest_framework.authtoken` tokens issued on the Profile page.
-
-Important: Run project with docker.
+| No server-side AI | Two payment providers refused CV builders; without revenue, AI calls were pure cost. The user's agent writes better with their own context anyway |
+| Skills instead of server features | Runs where the user's files and history are; free for us; works across 40+ agents |
+| Rendering stays on the server | Consistent, tested designs and PDFs are what local agents do badly — the reason to use ResuStack |
+| Templates not shipped in the skills | Keeps the MCP server the one place that renders, so usage shows up as MCP traffic |
+| Local history instead of `ResumeRevision` | Less database, and undo stays with the person |
+| Separate `/mcp/public` | `/mcp` must answer 401 to start OAuth; anonymous use needs an endpoint that never does |
+| `JSONField` content | Flexible schema; agents send whole documents |
+| WeasyPrint over LaTeX | Smaller image; good enough for resumes |

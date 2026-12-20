@@ -1,11 +1,9 @@
 """
 The tool registry behind `tools/list` and `tools/call`.
 
-Tools live here rather than reusing `resume.services.agent_tools` on purpose.
-That registry answers our own chat UI: its results carry `ui` instructions for
-a browser to draw, and it reads context like "the active resume" that only the
-side panel has. MCP has neither. Keeping the two apart also means the MCP tool
-surface is a public contract we can hold still while the internal one moves.
+Each tool says whether it is `public` (served on /mcp/public, no account) and
+whether it is `destructive` (deletes something). A handler of a public tool is
+called with `user=None` on the public endpoint.
 """
 
 import json
@@ -19,7 +17,7 @@ _REGISTRY = {}
 class ToolError(Exception):
     """
     Something the model can fix by trying again differently — a bad id, a
-    quota that ran out, a malformed field.
+    limit that was hit, a malformed field.
 
     These come back as a normal result with `isError: true` rather than as a
     JSON-RPC error, because the spec reserves protocol errors for malformed
@@ -28,19 +26,20 @@ class ToolError(Exception):
 
 
 def tool(name, description, input_schema, title=None, output_schema=None,
-         read_only=True, idempotent=False):
+         read_only=True, idempotent=False, destructive=False, public=False,
+         meta=None):
     """
     Register a tool.
 
-    `read_only` and `idempotent` become MCP annotations. There is no
-    `destructive` flag because nothing here destroys anything: deletion stays
-    on the website, where a person is the one clicking.
+    `read_only`, `idempotent` and `destructive` become MCP annotations, which
+    clients use to decide when to ask the person first. `meta` is the tool's
+    `_meta` (e.g. the MCP Apps view it renders with).
     """
 
     def decorator(func):
         annotations = {
             "readOnlyHint": read_only,
-            "destructiveHint": False,
+            "destructiveHint": destructive,
             "idempotentHint": idempotent if not read_only else True,
             "openWorldHint": False,
         }
@@ -51,6 +50,8 @@ def tool(name, description, input_schema, title=None, output_schema=None,
             "input_schema": input_schema,
             "output_schema": output_schema,
             "annotations": annotations,
+            "public": public,
+            "meta": meta,
             "handler": func,
         }
         return func
@@ -58,11 +59,13 @@ def tool(name, description, input_schema, title=None, output_schema=None,
     return decorator
 
 
-def descriptors():
+def descriptors(public_only=False):
     """The `tools` array of a `tools/list` result, in a stable order."""
     out = []
     for name in sorted(_REGISTRY):
         entry = _REGISTRY[name]
+        if public_only and not entry["public"]:
+            continue
         descriptor = {
             "name": entry["name"],
             "title": entry["title"],
@@ -72,12 +75,20 @@ def descriptors():
         }
         if entry["output_schema"]:
             descriptor["outputSchema"] = entry["output_schema"]
+        if entry["meta"]:
+            descriptor["_meta"] = entry["meta"]
         out.append(descriptor)
     return out
 
 
-def exists(name):
-    return name in _REGISTRY
+def exists(name, public_only=False):
+    entry = _REGISTRY.get(name)
+    return entry is not None and (entry["public"] or not public_only)
+
+
+def meta_of(name):
+    entry = _REGISTRY.get(name)
+    return entry["meta"] if entry else None
 
 
 def call(name, arguments, user, request=None):
