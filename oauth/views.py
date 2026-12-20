@@ -151,6 +151,23 @@ def redirect_matches(registered, given):
     return False
 
 
+class _ClientRedirect(HttpResponseRedirect):
+    """
+    The redirect back to the client, also for app schemes (claude://,
+    cursor://, vscode://).
+
+    Django's HttpResponseRedirect allows only http, https and ftp and raises
+    DisallowedRedirect (a bare 400) for anything else, which broke sign-in for
+    desktop clients. The URI is safe to follow here: it matched a redirect URI
+    the client registered, and registration refuses javascript:, data:, file:
+    and the like (valid_redirect_uri).
+    """
+
+    def __init__(self, url):
+        self.allowed_schemes = ["http", "https", urlparse(url).scheme.lower()]
+        super().__init__(url)
+
+
 def _with_params(uri, params):
     parsed = urlparse(uri)
     query = parse_qsl(parsed.query, keep_blank_values=True)
@@ -363,7 +380,7 @@ def authorize(request):
     def back(**extra):
         extra.setdefault("state", params["state"] or None)
         extra["iss"] = issuer(request)
-        return HttpResponseRedirect(_with_params(redirect_uri, extra))
+        return _ClientRedirect(_with_params(redirect_uri, extra))
 
     if params["response_type"] != "code":
         return back(error="unsupported_response_type")

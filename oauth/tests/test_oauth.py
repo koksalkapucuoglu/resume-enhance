@@ -134,6 +134,33 @@ class RegistrationTests(OAuthTestCase):
         self.assertEqual(self.register(["cursor://anysphere.cursor-mcp/oauth/callback"]).status_code, 201)
 
 
+class AppSchemeRedirectTests(OAuthTestCase):
+    """Desktop clients return to claude:// or cursor://; Django refuses those by default."""
+
+    URI = "claude://claude.ai/mcp/oauth/callback"
+
+    def setUp(self):
+        super().setUp()
+        self.cid = self.register([self.URI]).json()["client_id"]
+        self.client.force_login(self.user)
+
+    def test_approval_redirects_to_the_app_scheme(self):
+        response = self.client.post(
+            reverse("oauth:authorize"),
+            {**self.authorize_params(self.cid, redirect_uri=self.URI), "decision": "allow"},
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(response["Location"].startswith(self.URI + "?code="))
+
+    def test_errors_redirect_to_the_app_scheme_too(self):
+        response = self.client.get(
+            reverse("oauth:authorize"),
+            self.authorize_params(self.cid, redirect_uri=self.URI, code_challenge=""),
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("error=invalid_request", response["Location"])
+
+
 class AuthorizeTests(OAuthTestCase):
     def test_signed_out_people_are_sent_to_sign_in_and_back(self):
         response = self.client.get(reverse("oauth:authorize"), self.authorize_params(self.client_id()))
