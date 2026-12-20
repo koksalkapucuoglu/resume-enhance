@@ -108,3 +108,40 @@ class PdfLanguageTests(TestCase):
         ResumePdfService().generate_resume_pdf(CONTEXT, "faangpath-simple", None, language="tr")
         self.assertEqual(seen, {"active": "tr", "experience": "DENEYİM"})
 
+
+
+class DegreeLineTests(TestCase):
+    """English joins a bare degree word with "of" and everything else with "in"."""
+
+    def test_english_phrasing(self):
+        cases = {
+            ("Master", "Electrical Engineering"): "Master of Electrical Engineering",
+            ("Bachelor", "Physics"): "Bachelor of Physics",
+            ("BSc", "Computer Engineering"): "BSc in Computer Engineering",
+            ("B.S.", "Economics"): "B.S. in Economics",
+            ("Bachelor of Science", "Computer Science"): "Bachelor of Science in Computer Science",
+            ("MBA", ""): "MBA",
+            ("", "Mathematics"): "Mathematics",
+        }
+        for (degree, field), expected in cases.items():
+            self.assertEqual(resume_templates.degree_line(degree, field, "en"), expected)
+
+    def test_turkish_keeps_its_joiner(self):
+        self.assertEqual(
+            resume_templates.degree_line("Lisans", "Bilgisayar Mühendisliği", "tr"),
+            "Lisans – Bilgisayar Mühendisliği",
+        )
+
+    def test_the_rendered_resume_says_bsc_in(self):
+        from resume.services import resume_content
+
+        context = resume_content.build_context(
+            {"education": [{"school": "METU", "degree": "BSc", "field_of_study": "Computer Engineering"}]}
+        )
+        design = resume_templates.get("faangpath-simple")
+        from django.template.loader import render_to_string
+
+        with resume_templates.rendering_language("en"):
+            html = render_to_string(design.template_file, resume_templates.design_context(design.key, context, "en"))
+        self.assertIn("BSc in Computer Engineering", html)
+        self.assertNotIn("BSc of", html)

@@ -501,7 +501,8 @@ SECTION_LABELS: Dict[str, Dict[str, str]] = {
         "experience": "EXPERIENCE",
         "projects": "PROJECTS & PUBLICATIONS",
         "present": "Present",
-        # Joins degree and field: "Master of Electrical Engineering".
+        # Joins degree and field after a bare degree word ("Master of
+        # Electrical Engineering"); anything else takes " in " (degree_line).
         "degree_joiner": " of ",
     },
     "tr": {
@@ -542,6 +543,28 @@ def rendering_language(language):
     return translation.override(language_code(language))
 
 
+# Degree words that read naturally before "of": "Master of Engineering".
+# Abbreviations and full names take "in": "BSc in …", "Bachelor of Science in …".
+_BARE_DEGREES = {"bachelor", "master", "doctor", "associate"}
+
+
+def degree_line(degree, field, language: str = DEFAULT_LANGUAGE) -> str:
+    """The degree and field as one phrase, in the resume's language.
+
+    English used to join every pair with " of ", printing "BSc of Computer
+    Engineering" and "Bachelor of Science of …".
+    """
+    degree = (degree or "").strip()
+    field = (field or "").strip()
+    if not field or not degree:
+        return degree or field
+    code = language_code(language)
+    if code != "en":
+        return f"{degree}{SECTION_LABELS[code]['degree_joiner']}{field}"
+    joiner = " of " if degree.lower().rstrip(".") in _BARE_DEGREES else " in "
+    return f"{degree}{joiner}{field}"
+
+
 def design_context(key: str, context: Dict, language: str = DEFAULT_LANGUAGE) -> Dict:
     """Add the design a key selects to a resume's render context.
 
@@ -551,8 +574,15 @@ def design_context(key: str, context: Dict, language: str = DEFAULT_LANGUAGE) ->
     """
     template = get(key)
     code = language_code(language)
+    extra = {}
+    if "education_data" in context:
+        extra["education_data"] = [
+            {**entry, "degree_line": degree_line(entry.get("degree"), entry.get("field_of_study"), code)}
+            for entry in context["education_data"] or []
+        ]
     return {
         **context,
+        **extra,
         "tpl": template,
         "tokens": resolved_tokens(template.key),
         "template_key": template.key,

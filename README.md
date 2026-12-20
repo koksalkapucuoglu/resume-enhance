@@ -143,3 +143,7 @@ catalogue (`resume/resume_templates.py`), temporary links
 (`resume/services/preview_links.py`), and a small website. Guide for
 contributors and agents: [`.claude/CLAUDE.md`](.claude/CLAUDE.md); current
 state: [`.claude/HANDOFF.md`](.claude/HANDOFF.md).
+
+## License
+
+[MIT](LICENSE)

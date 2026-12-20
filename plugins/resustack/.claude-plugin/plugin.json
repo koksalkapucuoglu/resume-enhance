@@ -8,5 +8,12 @@
   },
   "homepage": "https://resustackapp.com/docs/mcp/",
   "repository": "https://github.com/koksalkapucuoglu/resume-enhance",
-  "keywords": ["resume", "cv", "pdf", "mcp", "job-search"]
+  "keywords": [
+    "resume",
+    "cv",
+    "pdf",
+    "mcp",
+    "job-search"
+  ],
+  "license": "MIT"
 }

@@ -35,20 +35,41 @@ Every push to `main` deploys to production.
 
 | What | Steps |
 |---|---|
-| Dokploy env cleanup | delete `OPENAI_API_KEY`, `TYPESAFE_*`, `PAYMENT_STATUS`, `PADDLE_*` (no longer read) |
 | Sponsor link | set `SPONSOR_URL` (e.g. GitHub Sponsors) once an account exists; hidden until then |
-| MCP Registry republish (server.json 3.0.0, OAuth, two remotes) | `mcp-publisher login http …` then `mcp-publisher publish` |
 | Sentry | delete the `degraded:payment_*` alert rule |
-| License | the repo has no LICENSE file; pick one (MIT/Apache-2.0) if it is meant to be reusable |
 | PostHog | key still not set (`integrations/posthog.md`) |
+
+## Next session — start here (owner asked to be reminded, 2026-12-20)
+
+1. **Lock the origin to Cloudflare.** Rate limits trust `CF-Connecting-IP`
+   (`core/net.client_ip`); anyone reaching the Hetzner IP directly can forge
+   it and bypass the anonymous preview / PDF limits. Allow 80/443 only from
+   Cloudflare's IP ranges (Hetzner firewall), or have Traefik trust only
+   them. Matters more once the second app shares the server.
+2. **List the skills where people look for them:** skills.sh (`npx skills`
+   directory) and the Claude Code plugin directory. The MCP Registry listing
+   (3.0.0) is done.
+3. **Verify the MCP Apps preview card** on claude.ai / Claude Desktop with a
+   custom connector, and adjust `mcp_server/ui_resources.py` to what the host
+   allows (embedded fetch may be blocked; buttons use `ui/open-link`).
+4. **Clean up unused OAuth clients.** Registration is open (DCR), so
+   directories and scanners leave rows (e.g. a rotto.com client and a
+   `deploy-check` client, 2026-12-20, no tokens). A management command that
+   deletes clients with no tokens older than 30 days.
+
+## Done since the rewrite
+
+- 2026-12-20: OAuth redirects to app schemes (`claude://`, `cursor://`) no
+  longer fail with Django's `DisallowedRedirect` 400 (`oauth.views._ClientRedirect`).
+- 2026-12-20: English degree phrasing — "BSc in …", "Master of …"
+  (`resume_templates.degree_line`); was "BSc of …".
+- 2026-12-20: MIT `LICENSE`; MCP Registry 3.0.0 published; guides in
+  `docs/guides/`; unused env variables removed from Dokploy.
 
 ## Next — candidates
 
-1. Verify the MCP Apps preview card on claude.ai / Claude Desktop (custom
-   connector) and adjust `ui_resources.py` to what the host actually allows.
-2. Client ID Metadata Documents in `oauth/` (spec 2026-07-28 deprecates DCR).
-3. Publish the skills to skills.sh / the Claude plugin directory.
-4. A `get_resume_schema` / example resource for agents that cannot read
+1. Client ID Metadata Documents in `oauth/` (spec 2026-07-28 deprecates DCR).
+2. A `get_resume_schema` / example resource for agents that cannot read
    `inputSchema` well.
-5. Run ResuStack and the owner's second app side by side on the same Dokploy
+3. Run ResuStack and the owner's second app side by side on the same Dokploy
    server; set CPU/memory limits on this container (WeasyPrint is the heavy part).
